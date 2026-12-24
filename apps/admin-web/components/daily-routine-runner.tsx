@@ -133,6 +133,7 @@ export default function DailyRoutineRunner({
             key={`${currentMode}-${stepIndex}`}
             mode={currentMode}
             isPro={isPro}
+            isSignedIn
             initialSpeedPreset={initialSpeedPreset}
             overrideDurationSeconds={
               GAME_SPEC_MAP[currentMode]?.defaultDurationSeconds ??

@@ -19,6 +19,7 @@ import {
   syncFavoritesToServer,
   writeStoredFavorites,
 } from '@/lib/favorites-client';
+import FavoriteAuthModal from './favorite-auth-modal';
 import { GameEmblem } from './game-emblem';
 import RollAndBlinkOverlay, {
   GAMES_PER_ROLL_BLINK_BREAK,
@@ -43,6 +44,7 @@ export interface SessionResult {
 interface VisionGamePlayerProps {
   mode: PlayableMode;
   isPro: boolean;
+  isSignedIn?: boolean;
   initialSpeedPreset?: string;
   overrideDurationSeconds?: number;
   autoStart?: boolean;
@@ -93,6 +95,7 @@ const STROOP_COLORS = [
 export default function VisionGamePlayer({
   mode,
   isPro,
+  isSignedIn = false,
   initialSpeedPreset = 'standard',
   overrideDurationSeconds,
   autoStart = false,
@@ -127,12 +130,14 @@ export default function VisionGamePlayer({
   const [saving, setSaving] = useState<boolean>(false);
   const [result, setResult] = useState<SessionResult | null>(null);
   const [isFavorite, setIsFavorite] = useState<boolean>(false);
+  const [showFavoriteAuthModal, setShowFavoriteAuthModal] =
+    useState<boolean>(false);
   const [showRollBlinkOverlay, setShowRollBlinkOverlay] =
     useState<boolean>(false);
   const [completedGamesCount, setCompletedGamesCount] = useState<number>(0);
 
   useEffect(() => {
-    setIsFavorite(readStoredFavorites().includes(mode));
+    setIsFavorite(isSignedIn ? readStoredFavorites().includes(mode) : false);
     try {
       const count = Number(
         window.localStorage.getItem(GAMES_COMPLETED_STORAGE_KEY) ?? '0'
@@ -143,9 +148,13 @@ export default function VisionGamePlayer({
     } catch {
       // ignore storage errors
     }
-  }, [mode]);
+  }, [isSignedIn, mode]);
 
   const toggleDrillFavorite = useCallback(() => {
+    if (!isSignedIn) {
+      setShowFavoriteAuthModal(true);
+      return;
+    }
     const current = readStoredFavorites();
     const next = current.includes(mode)
       ? current.filter((m) => m !== mode)
@@ -153,7 +162,7 @@ export default function VisionGamePlayer({
     writeStoredFavorites(next);
     setIsFavorite(next.includes(mode));
     void syncFavoritesToServer(next);
-  }, [mode]);
+  }, [isSignedIn, mode]);
 
   const startedAtRef = useRef<number>(Date.now());
   const finishedRef = useRef<boolean>(false);
@@ -1083,6 +1092,12 @@ export default function VisionGamePlayer({
 
   return (
     <div className="space-y-6 animate-fade-up">
+      <FavoriteAuthModal
+        open={showFavoriteAuthModal}
+        gameName={spec.name}
+        nextPath={`/workout/${mode}`}
+        onClose={() => setShowFavoriteAuthModal(false)}
+      />
       <RollAndBlinkOverlay
         open={showRollBlinkOverlay}
         gamesCompleted={completedGamesCount}

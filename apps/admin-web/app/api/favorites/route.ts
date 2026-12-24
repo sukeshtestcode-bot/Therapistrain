@@ -60,17 +60,17 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const session = await getCurrentSession();
+  if (!session) {
+    return NextResponse.json(
+      { error: 'Please sign in or create an account to save favorites.' },
+      { status: 401, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
   const body = (await request.json().catch(() => ({}))) as {
     favorites?: unknown;
   };
   const favorites = sanitizeFavorites(body.favorites);
-
-  if (!session) {
-    return NextResponse.json(
-      { ok: true, favorites, persisted: 'local_only' },
-      { headers: { 'Cache-Control': 'no-store' } }
-    );
-  }
 
   if (!isSupabaseConfigured()) {
     const db = readLocalDb();

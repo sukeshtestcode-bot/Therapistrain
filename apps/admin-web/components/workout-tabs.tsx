@@ -14,6 +14,7 @@ import {
   syncFavoritesToServer,
   writeStoredFavorites,
 } from '@/lib/favorites-client';
+import FavoriteAuthModal from './favorite-auth-modal';
 import { GameEmblem } from './game-emblem';
 
 export type WorkoutTabKey =
@@ -243,15 +244,22 @@ export default function WorkoutTabs({
 }: WorkoutTabsProps) {
   const [activeTab, setActiveTab] = useState<WorkoutTabKey>(initialTab);
   const [favorites, setFavorites] = useState<PlayableMode[]>(() =>
-    initialFavorites.filter((m): m is PlayableMode => m in GAME_SPEC_MAP)
+    isSignedIn
+      ? initialFavorites.filter((m): m is PlayableMode => m in GAME_SPEC_MAP)
+      : []
   );
+  const [authPromptGame, setAuthPromptGame] = useState<string | null>(null);
 
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
 
-  // Merge localStorage favorites on mount (works seamlessly for guests and signed-in users)
+  // Keep signed-in users' favorites synced with localStorage; clear for guests
   useEffect(() => {
+    if (!isSignedIn) {
+      setFavorites([]);
+      return;
+    }
     const local = readStoredFavorites();
     setFavorites((serverFavs) => {
       if (serverFavs.length > 0) {
@@ -259,9 +267,7 @@ export default function WorkoutTabs({
         return serverFavs;
       }
       if (local.length > 0) {
-        if (isSignedIn) {
-          void syncFavoritesToServer(local);
-        }
+        void syncFavoritesToServer(local);
         return local;
       }
       return serverFavs;
@@ -271,14 +277,16 @@ export default function WorkoutTabs({
   const favoriteSet = new Set<PlayableMode>(favorites);
 
   function toggleFavorite(mode: PlayableMode) {
+    if (!isSignedIn) {
+      setAuthPromptGame(GAME_SPEC_MAP[mode]?.name ?? 'this game');
+      return;
+    }
     setFavorites((prev) => {
       const next = prev.includes(mode)
         ? prev.filter((m) => m !== mode)
         : [mode, ...prev];
       writeStoredFavorites(next);
-      if (isSignedIn) {
-        void syncFavoritesToServer(next);
-      }
+      void syncFavoritesToServer(next);
       return next;
     });
   }
@@ -308,6 +316,13 @@ export default function WorkoutTabs({
 
   return (
     <div id="workout-tabs" className="space-y-8 scroll-mt-24">
+      <FavoriteAuthModal
+        open={authPromptGame !== null}
+        gameName={authPromptGame}
+        nextPath="/?tab=favorites"
+        onClose={() => setAuthPromptGame(null)}
+      />
+
       {/* Fluid 5-Tab Switcher on one clean horizontal pill row */}
       <div className="flex flex-col gap-2.5">
         <div
@@ -989,24 +1004,45 @@ export default function WorkoutTabs({
                   ♥ Personal Favorites
                 </div>
                 <h2 className="text-xl sm:text-2xl font-bold text-white">
-                  {favoriteGames.length > 0
-                    ? `${favoriteGames.length} Saved Favorite ${favoriteGames.length === 1 ? 'Game' : 'Games'}`
-                    : 'Your Favorite Games Live Here'}
+                  {!isSignedIn
+                    ? 'Sign In to Save Your Favorite Games'
+                    : favoriteGames.length > 0
+                      ? `${favoriteGames.length} Saved Favorite ${favoriteGames.length === 1 ? 'Game' : 'Games'}`
+                      : 'Your Favorite Games Live Here'}
                 </h2>
                 <p className="text-sm text-slate-300 leading-relaxed">
-                  {favoriteGames.length > 0
-                    ? 'Quick-launch your go-to dynamic vision, color contrast, and screen recovery drills in one click.'
-                    : 'Tap the heart icon on any game card across Regular, Pro, Color Blindness, or Calm Screen Recovery to pin it here.'}
+                  {!isSignedIn
+                    ? 'Create a free account or sign in to favorite games across Regular, Pro, Color Blindness, and Calm Screen Recovery.'
+                    : favoriteGames.length > 0
+                      ? 'Quick-launch your go-to dynamic vision, color contrast, and screen recovery drills in one click.'
+                      : 'Tap the heart icon on any game card across Regular, Pro, Color Blindness, or Calm Screen Recovery to pin it here.'}
                 </p>
               </div>
-              {favoriteGames.length === 0 && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('regular')}
-                  className="btn-fluid-primary shrink-0 rounded-full px-5 py-2.5 text-xs font-semibold text-white"
-                >
-                  Browse Regular Games &rarr;
-                </button>
+              {!isSignedIn ? (
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  <Link
+                    href="/login?next=%2F%3Ftab%3Dfavorites"
+                    className="btn-fluid-primary rounded-full px-5 py-2.5 text-xs font-semibold text-white"
+                  >
+                    Sign In &rarr;
+                  </Link>
+                  <Link
+                    href="/login?mode=signup&next=%2F%3Ftab%3Dfavorites"
+                    className="rounded-full border border-teal-400/40 bg-teal-500/15 px-5 py-2.5 text-xs font-semibold text-teal-200 hover:bg-teal-500/25 transition"
+                  >
+                    Create Free Account
+                  </Link>
+                </div>
+              ) : (
+                favoriteGames.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('regular')}
+                    className="btn-fluid-primary shrink-0 rounded-full px-5 py-2.5 text-xs font-semibold text-white"
+                  >
+                    Browse Regular Games &rarr;
+                  </button>
+                )
               )}
             </div>
           </div>
@@ -1103,6 +1139,41 @@ export default function WorkoutTabs({
                   </Link>
                 );
               })}
+            </div>
+          ) : !isSignedIn ? (
+            <div className="rounded-3xl border border-dashed border-rose-400/25 bg-slate-950/55 p-10 text-center space-y-4">
+              <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-rose-400/35 bg-rose-500/15 text-rose-300">
+                <svg
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                  className="h-7 w-7"
+                  aria-hidden="true"
+                >
+                  <path d="M3.172 5.172a4.5 4.5 0 016.364 0L10 5.636l.464-.464a4.5 4.5 0 116.364 6.364L10 18.364l-6.828-6.828a4.5 4.5 0 010-6.364z" />
+                </svg>
+              </div>
+              <div className="space-y-1 max-w-md mx-auto">
+                <p className="text-base font-semibold text-white">
+                  Sign in or sign up to unlock Favorites
+                </p>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Favorite games are saved to your personal profile so you can quickly launch your preferred eye-yoga drills every day.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <Link
+                  href="/login?next=%2F%3Ftab%3Dfavorites"
+                  className="btn-fluid-primary rounded-full px-6 py-2.5 text-xs font-semibold text-white"
+                >
+                  Sign In &rarr;
+                </Link>
+                <Link
+                  href="/login?mode=signup&next=%2F%3Ftab%3Dfavorites"
+                  className="rounded-full border border-teal-400/40 bg-teal-500/15 px-6 py-2.5 text-xs font-semibold text-teal-200 hover:bg-teal-500/25 transition"
+                >
+                  Create Free Account
+                </Link>
+              </div>
             </div>
           ) : (
             <div className="rounded-3xl border border-dashed border-white/[0.12] bg-slate-950/50 p-10 text-center space-y-4">

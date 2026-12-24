@@ -154,6 +154,7 @@ export default async function WorkoutModePage({
         <VisionGamePlayer
           mode={playableMode}
           isPro={isPro}
+          isSignedIn={Boolean(session)}
           initialSpeedPreset={session?.profile.preferred_speed_preset ?? 'standard'}
         />
       </div>

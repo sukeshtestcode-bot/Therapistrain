@@ -59,8 +59,9 @@ interface FallingStar {
   id: number;
   lane: number;
   y: number;
-  speed: number;
+  speedPctPerSec: number;
   isStar: boolean;
+  spawnedAt: number;
 }
 
 interface MirrorPuzzle {
@@ -258,6 +259,7 @@ export default function VisionGamePlayer({
   // 11. Falling Star Reflex
   const [stars, setStars] = useState<FallingStar[]>([]);
   const starIdRef = useRef(1);
+  const caughtStarIdsRef = useRef<Set<number>>(new Set());
 
   // 12. Rapid Mirror Match
   const [mirrorPuzzle, setMirrorPuzzle] = useState<MirrorPuzzle>({
@@ -617,6 +619,7 @@ export default function VisionGamePlayer({
     } else if (mode === 'focus_pulse') {
       setPulseTarget({ idx: Math.floor(Math.random() * 9), spawnedAt: performance.now() });
     } else if (mode === 'reflex_catcher') {
+      caughtStarIdsRef.current.clear();
       setStars([]);
     } else if (mode === 'mirror_match') {
       spawnMirrorPuzzle();
@@ -881,27 +884,34 @@ export default function VisionGamePlayer({
     return () => cancelAnimationFrame(rafId);
   }, [phase, mode, speedMultiplier]);
 
-  // Regular New 11: Falling Star Reflex loop
+  // Regular New 11: Falling Star Reflex loop (delta-time normalized for 60Hz-144Hz displays)
   useEffect(() => {
     if (phase !== 'playing' || mode !== 'reflex_catcher') return;
     let rafId = 0;
-    const spawnInterval = window.setInterval(() => {
-      setStars((prev) => [
-        ...prev.slice(-10),
-        {
-          id: starIdRef.current++,
-          lane: Math.floor(Math.random() * 4),
-          y: 6,
-          speed: (0.42 + Math.random() * 0.25) * speedMultiplier,
-          isStar: Math.random() > 0.28,
-        },
-      ]);
-    }, Math.max(520, Math.round(950 / speedMultiplier)));
+    let lastTs = performance.now();
 
-    const step = () => {
+    const makeStar = (forceTarget = false): FallingStar => ({
+      id: starIdRef.current++,
+      lane: Math.floor(Math.random() * 4),
+      y: 8,
+      speedPctPerSec: (22 + Math.random() * 14) * speedMultiplier,
+      isStar: forceTarget ? true : Math.random() > 0.28,
+      spawnedAt: performance.now(),
+    });
+
+    // Spawn an immediate first star so gameplay begins right away
+    setStars([makeStar(true)]);
+
+    const spawnInterval = window.setInterval(() => {
+      setStars((prev) => [...prev.slice(-10), makeStar(false)]);
+    }, Math.max(540, Math.round(920 / speedMultiplier)));
+
+    const step = (now: number) => {
+      const dtSec = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
+      lastTs = now;
       setStars((prev) =>
         prev
-          .map((s) => ({ ...s, y: s.y + s.speed }))
+          .map((s) => ({ ...s, y: s.y + s.speedPctPerSec * dtSec }))
           .filter((s) => s.y <= 96)
       );
       rafId = requestAnimationFrame(step);
@@ -912,6 +922,25 @@ export default function VisionGamePlayer({
       window.clearInterval(spawnInterval);
     };
   }, [phase, mode, speedMultiplier]);
+
+  const handleCatchStar = useCallback(
+    (s: FallingStar) => {
+      if (caughtStarIdsRef.current.has(s.id)) return;
+      caughtStarIdsRef.current.add(s.id);
+      const leftPct = 20 + s.lane * 20;
+      setStars((prev) => prev.filter((item) => item.id !== s.id));
+      if (s.isStar) {
+        const rt = Math.max(120, Math.round(performance.now() - s.spawnedAt));
+        recordHit(rt, 1);
+        spawnHitEffect(leftPct, s.y, '+1');
+        setFeedback(`Caught falling star! +1 (${rt} ms)`);
+      } else {
+        recordMiss();
+        setFeedback('Avoid the muted decoy orbs!');
+      }
+    },
+    [recordHit, recordMiss, spawnHitEffect]
+  );
 
   const handleInfinityTap = useCallback(() => {
     if (infCenterRef.current) {
@@ -2336,25 +2365,29 @@ export default function VisionGamePlayer({
                     key={s.id}
                     type="button"
                     aria-label={s.isStar ? 'Glowing Star' : 'Decoy Orb'}
-                    onClick={() => {
-                      setStars((prev) => prev.filter((item) => item.id !== s.id));
-                      if (s.isStar) {
-                        recordHit(320, 1);
-                        spawnHitEffect(leftPct, s.y, '+1');
-                        setFeedback('Caught falling star! +1');
-                      } else {
-                        recordMiss();
-                        setFeedback('Avoid the muted decoy orbs!');
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleCatchStar(s);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleCatchStar(s);
                       }
                     }}
                     style={{ left: `${leftPct}%`, top: `${s.y}%` }}
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 h-12 w-12 sm:h-14 sm:w-14 rounded-full border-2 flex items-center justify-center text-lg transition-transform active:scale-90 ${
-                      s.isStar
-                        ? 'border-emerald-200 bg-emerald-400/35 text-emerald-100 shadow-[0_0_24px_rgba(52,211,153,0.75)]'
-                        : 'border-slate-700 bg-slate-900/90 text-slate-600'
-                    }`}
+                    className="absolute -translate-x-1/2 -translate-y-1/2 h-16 w-16 flex items-center justify-center cursor-pointer touch-manipulation focus:outline-none z-20"
                   >
-                    {s.isStar ? '★' : '●'}
+                    <span
+                      className={`pointer-events-none h-12 w-12 sm:h-14 sm:w-14 rounded-full border-2 flex items-center justify-center text-lg transition-transform active:scale-90 ${
+                        s.isStar
+                          ? 'border-emerald-200 bg-emerald-400/35 text-emerald-100 shadow-[0_0_24px_rgba(52,211,153,0.75)]'
+                          : 'border-slate-700 bg-slate-900/90 text-slate-600'
+                      }`}
+                    >
+                      {s.isStar ? '★' : '●'}
+                    </span>
                   </button>
                 );
               })}

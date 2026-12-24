@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import {
   DEV_SESSION_COOKIE,
-  encodeDevSession,
   isSupabaseConfigured,
 } from '@/lib/env';
+import { signDevSession } from '@/lib/dev-session';
 import { registerLocalConsumerAccount } from '@/lib/data';
 import { normalizeOtpCode, normalizePhoneE164 } from '@/lib/phone';
 
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
 
     response.cookies.set(
       DEV_SESSION_COOKIE,
-      encodeDevSession({
+      signDevSession({
         userId: profile.id,
         phone: profile.phone_number ?? phone,
         role: profile.role,

@@ -4,9 +4,9 @@ import path from 'node:path';
 import { NextResponse } from 'next/server';
 import {
   DEV_SESSION_COOKIE,
-  encodeDevSession,
   isSupabaseConfigured,
 } from '@/lib/env';
+import { signDevSession } from '@/lib/dev-session';
 import {
   signInLocalOwnerAccount,
   verifyAndSignInLocalConsumer,
@@ -101,7 +101,7 @@ export async function POST(request: Request) {
     });
     response.cookies.set(
       DEV_SESSION_COOKIE,
-      encodeDevSession({
+      signDevSession({
         userId: profile.id,
         phone: profile.phone_number ?? ownerPhone,
         role: profile.role,
@@ -134,7 +134,7 @@ export async function POST(request: Request) {
     });
     response.cookies.set(
       DEV_SESSION_COOKIE,
-      encodeDevSession({
+      signDevSession({
         userId: consumer.id,
         phone: consumer.phone_number ?? phone,
         role: consumer.role,

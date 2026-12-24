@@ -1,12 +1,19 @@
 import crypto from 'node:crypto';
 import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import {
-  decodeDevSession,
   DEV_SESSION_COOKIE,
-  encodeDevSession,
   isSupabaseConfigured,
 } from '@/lib/env';
+import {
+  getConfiguredOwnerPhone,
+  ownerProfileIdForPhone,
+  signDevSession,
+  verifyDevSession,
+} from '@/lib/dev-session';
+import { normalizePhoneE164 } from '@/lib/phone';
+import type { LocalDbSchema } from '@/lib/local-store';
 import {
   applyStreakUpdateLocal,
   hasActiveProLocal,
@@ -40,11 +47,26 @@ export async function getCurrentSession(): Promise<CurrentSession | null> {
   if (!isSupabaseConfigured()) {
     const cookieStore = await cookies();
     const raw = cookieStore.get(DEV_SESSION_COOKIE)?.value;
-    const decoded = decodeDevSession(raw);
+    const decoded = verifyDevSession(raw);
     if (!decoded) return null;
 
     const db = readLocalDb();
-    const profile = db.profiles.find((p) => p.id === decoded.userId);
+    let profile = db.profiles.find((p) => p.id === decoded.userId);
+
+    // Serverless instances use ephemeral storage, so the owner profile may be
+    // missing on a fresh instance. The cookie is HMAC-signed, so it is safe to
+    // re-create the owner profile from it.
+    if (!profile) {
+      const ownerPhone = getConfiguredOwnerPhone();
+      if (
+        ownerPhone &&
+        decoded.role === 'super_admin' &&
+        normalizePhoneE164(decoded.phone) === ownerPhone
+      ) {
+        profile = ensureOwnerProfile(db, ownerPhone, decoded.userId);
+        writeLocalDb(db);
+      }
+    }
     if (!profile) return null;
 
     const entitlements = db.user_entitlements.filter(
@@ -103,6 +125,13 @@ export async function getCurrentSession(): Promise<CurrentSession | null> {
     isPro,
     isSuperAdmin: typedProfile.role === 'super_admin' && !typedProfile.is_banned,
   };
+}
+
+export async function requireSuperAdminPage(): Promise<CurrentSession> {
+  const session = await getCurrentSession();
+  if (!session) redirect('/login?next=%2Fadmin%2Fusers');
+  if (!session.isSuperAdmin) redirect('/login?error=unauthorized');
+  return session;
 }
 
 export async function requireSuperAdminContext(): Promise<{
@@ -874,28 +903,39 @@ export async function deleteOwnAccountData(userId: string): Promise<void> {
   await supabase.auth.signOut();
 }
 
+function ensureOwnerProfile(
+  db: LocalDbSchema,
+  phone: string,
+  id: string = ownerProfileIdForPhone(phone)
+): Profile {
+  const existing = db.profiles.find((p) => p.phone_number === phone);
+  if (existing) return existing;
+  const now = new Date().toISOString();
+  const profile: Profile = {
+    id,
+    phone_number: phone,
+    display_name: 'Owner (Super Admin)',
+    role: 'super_admin',
+    is_banned: false,
+    wellness_disclaimer_accepted_at: null,
+    daily_goal_minutes: 3,
+    preferred_speed_preset: 'standard',
+    current_streak_days: 0,
+    longest_streak_days: 0,
+    last_training_date: null,
+    created_at: now,
+    updated_at: now,
+  };
+  db.profiles.unshift(profile);
+  return profile;
+}
+
 export async function signInLocalOwnerAccount(phone: string): Promise<Profile> {
   const db = readLocalDb();
   const normalized = phone.trim();
   let profile = db.profiles.find((p) => p.phone_number === normalized);
   if (!profile) {
-    const now = new Date().toISOString();
-    profile = {
-      id: crypto.randomUUID(),
-      phone_number: normalized,
-      display_name: 'Owner (Super Admin)',
-      role: 'super_admin',
-      is_banned: false,
-      wellness_disclaimer_accepted_at: null,
-      daily_goal_minutes: 3,
-      preferred_speed_preset: 'standard',
-      current_streak_days: 0,
-      longest_streak_days: 0,
-      last_training_date: null,
-      created_at: now,
-      updated_at: now,
-    };
-    db.profiles.unshift(profile);
+    profile = ensureOwnerProfile(db, normalized);
     writeLocalDb(db);
   } else if (profile.role !== 'super_admin') {
     profile.role = 'super_admin';
@@ -906,7 +946,7 @@ export async function signInLocalOwnerAccount(phone: string): Promise<Profile> {
   const cookieStore = await cookies();
   cookieStore.set(
     DEV_SESSION_COOKIE,
-    encodeDevSession({
+    signDevSession({
       userId: profile.id,
       phone: profile.phone_number ?? normalized,
       role: profile.role,
@@ -975,7 +1015,7 @@ export async function registerLocalConsumerAccount(input: {
   const cookieStore = await cookies();
   cookieStore.set(
     DEV_SESSION_COOKIE,
-    encodeDevSession({
+    signDevSession({
       userId: profile.id,
       phone: normalized,
       role: profile.role,
@@ -1013,7 +1053,7 @@ export async function verifyAndSignInLocalConsumer(
   const cookieStore = await cookies();
   cookieStore.set(
     DEV_SESSION_COOKIE,
-    encodeDevSession({
+    signDevSession({
       userId: profile.id,
       phone: normalized,
       role: profile.role,

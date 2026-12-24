@@ -1,5 +1,9 @@
 import { APP_ROLES } from '@/lib/database.types';
-import { getAdminOverviewStats, listUsersWithEntitlements } from '@/lib/data';
+import {
+  getAdminOverviewStats,
+  listUsersWithEntitlements,
+  requireSuperAdminPage,
+} from '@/lib/data';
 import {
   grantProComp,
   revokeEntitlement,
@@ -11,6 +15,7 @@ export default async function AdminUsersPage({
 }: {
   searchParams: Promise<{ q?: string; status?: string; error?: string }>;
 }) {
+  await requireSuperAdminPage();
   const { q = '', status, error: actionError } = await searchParams;
   const [{ users, error }, stats] = await Promise.all([
     listUsersWithEntitlements(q),

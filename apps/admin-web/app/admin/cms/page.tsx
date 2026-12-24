@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ARTICLE_CATEGORIES } from '@/lib/database.types';
-import { listAllArticlesAdmin } from '@/lib/data';
+import { listAllArticlesAdmin, requireSuperAdminPage } from '@/lib/data';
 import { deleteVisionArticle, saveVisionArticle } from '../actions';
 
 export default async function AdminCmsPage({
@@ -8,6 +8,7 @@ export default async function AdminCmsPage({
 }: {
   searchParams: Promise<{ edit?: string; status?: string; error?: string }>;
 }) {
+  await requireSuperAdminPage();
   const { edit, status, error } = await searchParams;
   const articles = await listAllArticlesAdmin();
   const editing = edit ? articles.find((a) => a.id === edit) : undefined;

@@ -1,6 +1,7 @@
-import { listAuditLogs } from '@/lib/data';
+import { listAuditLogs, requireSuperAdminPage } from '@/lib/data';
 
 export default async function AdminAuditPage() {
+  await requireSuperAdminPage();
   const logs = await listAuditLogs(50);
 
   return (

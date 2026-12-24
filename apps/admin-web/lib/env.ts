@@ -34,6 +34,9 @@ export function encodeDevSession(payload: DevSessionPayload): string {
 
 export function decodeDevSession(raw: string | undefined): DevSessionPayload | null {
   if (!raw) return null;
+  // Signed cookies look like `<body>.<hmac>`; only the body is decoded here.
+  // Signature verification happens server-side in lib/dev-session.ts.
+  raw = raw.split('.')[0];
   try {
     let json: string;
     if (typeof Buffer !== 'undefined') {

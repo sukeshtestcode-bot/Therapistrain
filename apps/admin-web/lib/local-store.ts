@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type {
   AdminAuditLog,
@@ -24,7 +25,48 @@ export interface LocalDbSchema {
   local_pins?: Record<string, string>;
 }
 
-const DB_PATH = path.join(process.cwd(), '.local-dev-db.json');
+const DB_FILENAME = '.local-dev-db.json';
+const PROJECT_DB_PATH = path.join(process.cwd(), DB_FILENAME);
+const TMP_DB_PATH = path.join(os.tmpdir(), 'therapistrain', DB_FILENAME);
+
+/**
+ * Serverless hosts (Vercel, AWS Lambda, Netlify) mount the deployment bundle
+ * read-only, so the JSON store must live in the writable temp directory there.
+ * NOTE: /tmp is ephemeral and per-instance. Configure Supabase for durable
+ * production data.
+ */
+function isServerlessRuntime(): boolean {
+  return Boolean(
+    process.env.VERCEL ||
+      process.env.AWS_LAMBDA_FUNCTION_NAME ||
+      process.env.NETLIFY ||
+      process.env.LAMBDA_TASK_ROOT
+  );
+}
+
+let activeDbPath: string =
+  process.env.LOCAL_DB_PATH?.trim() ||
+  (isServerlessRuntime() ? TMP_DB_PATH : PROJECT_DB_PATH);
+
+// Last-resort in-memory copy if no writable location exists.
+let memoryDb: LocalDbSchema | null = null;
+let memoryOnly = false;
+
+function isReadOnlyFsError(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | undefined)?.code;
+  return code === 'EROFS' || code === 'EACCES' || code === 'EPERM' || code === 'ENOENT';
+}
+
+function tryWriteFile(filePath: string, contents: string): boolean {
+  try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, contents, 'utf-8');
+    return true;
+  } catch (err) {
+    if (isReadOnlyFsError(err)) return false;
+    throw err;
+  }
+}
 
 export const DEMO_ADMIN_ID = '00000000-0000-4000-8000-000000000001';
 export const DEMO_FREE_USER_ID = '00000000-0000-4000-8000-000000000002';
@@ -257,14 +299,28 @@ function mergeStarterArticlesIfMissing(db: LocalDbSchema): boolean {
 }
 
 export function readLocalDb(): LocalDbSchema {
-  if (!fs.existsSync(DB_PATH)) {
-    const seeded = createSeedDb();
+  if (memoryOnly && memoryDb) {
+    return structuredClone(memoryDb);
+  }
+
+  if (!fs.existsSync(activeDbPath)) {
+    // On a fresh serverless instance, start from the bundled snapshot if present.
+    let initial: LocalDbSchema | null = null;
+    if (activeDbPath !== PROJECT_DB_PATH && fs.existsSync(PROJECT_DB_PATH)) {
+      try {
+        initial = JSON.parse(fs.readFileSync(PROJECT_DB_PATH, 'utf-8')) as LocalDbSchema;
+        mergeStarterArticlesIfMissing(initial);
+      } catch {
+        initial = null;
+      }
+    }
+    const seeded = initial ?? createSeedDb();
     writeLocalDb(seeded);
     return seeded;
   }
 
   try {
-    const raw = fs.readFileSync(DB_PATH, 'utf-8');
+    const raw = fs.readFileSync(activeDbPath, 'utf-8');
     const parsed = JSON.parse(raw) as LocalDbSchema;
     if (mergeStarterArticlesIfMissing(parsed)) {
       writeLocalDb(parsed);
@@ -278,7 +334,20 @@ export function readLocalDb(): LocalDbSchema {
 }
 
 export function writeLocalDb(db: LocalDbSchema): void {
-  fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2), 'utf-8');
+  const contents = JSON.stringify(db, null, 2);
+  memoryDb = structuredClone(db);
+  if (memoryOnly) return;
+
+  if (tryWriteFile(activeDbPath, contents)) return;
+
+  // Read-only filesystem: fall back to the OS temp directory.
+  if (activeDbPath !== TMP_DB_PATH && tryWriteFile(TMP_DB_PATH, contents)) {
+    activeDbPath = TMP_DB_PATH;
+    return;
+  }
+
+  // No writable location at all: keep data in memory for this instance.
+  memoryOnly = true;
 }
 
 export function hasActiveProLocal(db: LocalDbSchema, userId: string): boolean {

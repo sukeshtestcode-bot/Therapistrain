@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { TherapiStrainLogo } from '@/components/therapistrain-logo';
-import { getCurrentSession } from '@/lib/data';
+import { getCurrentSession, requireSuperAdminPage } from '@/lib/data';
 import { isSupabaseConfigured } from '@/lib/env';
 import { signOutAction } from './actions';
 
@@ -10,6 +10,7 @@ export default async function AdminLayout({
 }: {
   children: ReactNode;
 }) {
+  await requireSuperAdminPage();
   const session = await getCurrentSession();
   const supabaseMode = isSupabaseConfigured();
 

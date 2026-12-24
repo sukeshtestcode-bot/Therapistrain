@@ -4,6 +4,7 @@ import { getCurrentSession } from '@/lib/data';
 import { isSupabaseConfigured } from '@/lib/env';
 import { TherapiStrainLogo } from './therapistrain-logo';
 import TopNavDropdowns, { type NavTabId } from './top-nav-dropdowns';
+import UserAccountMenu from './user-account-menu';
 import WellnessDisclaimerModal from './wellness-disclaimer-modal';
 
 interface ConsumerShellProps {
@@ -114,18 +115,17 @@ export default async function ConsumerShell({
                   </Link>
                 )}
 
-                <Link
-                  href="/settings"
-                  title={displayName}
-                  className="hidden sm:inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-slate-900/80 p-1 2xl:pl-1.5 2xl:pr-3 text-slate-200 hover:border-teal-400/40 transition-all duration-200"
-                >
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500/30 to-sky-500/30 border border-teal-400/30 text-[10px] font-bold text-teal-200">
-                    {initials}
-                  </span>
-                  <span className="hidden 2xl:inline max-w-[110px] truncate text-xs font-medium">
-                    {displayName}
-                  </span>
-                </Link>
+                <UserAccountMenu
+                  displayName={displayName}
+                  contactSubtitle={
+                    session.profile.email ||
+                    session.profile.phone_number ||
+                    ''
+                  }
+                  initials={initials}
+                  isSuperAdmin={session.isSuperAdmin}
+                  isPro={session.isPro}
+                />
               </>
             ) : (
               <>

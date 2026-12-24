@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Central observable state for TherapiStrain iOS:
-/// - Supabase Phone OTP auth + Apple App Review test login support
+/// - Supabase Email + Password auth (optional phone number)
 /// - Login-gated Favorites (guests prompted to Sign In or Sign Up)
 /// - Today's Progress ring, streaks, recent sessions, and Roll & Blink break counter
 /// - Permanent Delete Account via Supabase Edge Function `delete-account`
@@ -76,13 +76,36 @@ final class AppState {
 
         let (data, response) = try await URLSession.shared.data(for: req)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            let friendly = Self.parseSupabaseError(data: data, fallback: "Invalid email address or password.")
             throw NSError(
                 domain: "TherapiStrainAuth",
-                code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "Invalid email address or password."]
+                code: (response as? HTTPURLResponse)?.statusCode ?? 1,
+                userInfo: [NSLocalizedDescriptionKey: friendly]
             )
         }
         applyAuthResponse(data: data, fallbackEmail: normalized, fallbackName: nil, fallbackPhone: nil)
+    }
+
+    private static func parseSupabaseError(data: Data, fallback: String) -> String {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return fallback
+        }
+        let code = (json["error_code"] as? String ?? "").lowercased()
+        let rawMsg = (json["msg"] as? String)
+            ?? (json["error_description"] as? String)
+            ?? (json["message"] as? String)
+            ?? ""
+
+        if code == "email_not_confirmed" || rawMsg.lowercased().contains("email not confirmed") {
+            return "Your email is not confirmed yet. Click the confirmation link in your inbox (or turn off 'Confirm email' in Supabase Auth settings), then sign in."
+        }
+        if code == "invalid_credentials" || rawMsg.lowercased().contains("invalid login credentials") {
+            return "Invalid email address or password."
+        }
+        if code == "user_already_exists" || rawMsg.lowercased().contains("already registered") {
+            return "An account with this email already exists. Switch to Sign In instead."
+        }
+        return rawMsg.isEmpty ? fallback : rawMsg
     }
 
     func signUpWithEmailPassword(
@@ -114,8 +137,12 @@ final class AppState {
 
         let (data, response) = try await URLSession.shared.data(for: req)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            let msg = String(data: data, encoding: .utf8) ?? "Unable to create account."
-            throw NSError(domain: "TherapiStrainAuth", code: 2, userInfo: [NSLocalizedDescriptionKey: msg])
+            let friendly = Self.parseSupabaseError(data: data, fallback: "Unable to create account.")
+            throw NSError(
+                domain: "TherapiStrainAuth",
+                code: (response as? HTTPURLResponse)?.statusCode ?? 2,
+                userInfo: [NSLocalizedDescriptionKey: friendly]
+            )
         }
 
         return applyAuthResponse(

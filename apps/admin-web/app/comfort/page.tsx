@@ -56,7 +56,7 @@ export default async function ComfortLogPage({
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
             {/* Fluid Slider Log Form */}
-            <div className="lg:col-span-2 rounded-3xl glass-panel p-6">
+            <div id="comfort-checkin" className="scroll-mt-24 lg:col-span-2 rounded-3xl glass-panel p-6">
               <h2 className="text-base font-bold text-white mb-4">
                 {todayEntry ? "Update Today's Check-In" : "Log Today's Comfort"}
               </h2>
@@ -71,7 +71,7 @@ export default async function ComfortLogPage({
             </div>
 
             {/* Trend History */}
-            <div className="lg:col-span-3 space-y-3.5">
+            <div id="comfort-history" className="scroll-mt-24 lg:col-span-3 space-y-3.5">
               <h2 className="text-base font-bold text-white">
                 Recent Comfort History
               </h2>

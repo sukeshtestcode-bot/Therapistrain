@@ -1,26 +1,28 @@
 import { NextResponse } from 'next/server';
 import { isSupabaseConfigured } from '@/lib/env';
+import { normalizePhoneE164 } from '@/lib/phone';
 
 export async function POST(request: Request) {
   if (isSupabaseConfigured()) {
     return NextResponse.json(
-      { error: 'Local dev auth is disabled when Supabase is configured.' },
+      { error: 'Local auth is disabled when Supabase is configured.' },
       { status: 404 }
     );
   }
 
   const body = (await request.json().catch(() => ({}))) as { phone?: string };
-  const phone = String(body.phone ?? '').trim();
+  const phone = normalizePhoneE164(String(body.phone ?? ''));
 
   if (!/^\+[1-9]\d{6,14}$/.test(phone)) {
     return NextResponse.json(
-      { error: 'Enter a valid E.164 phone number (e.g. +15550109999).' },
+      { error: 'Enter a valid phone number (e.g. +1XXXXXXXXXX).' },
       { status: 400 }
     );
   }
 
   return NextResponse.json({
     ok: true,
-    message: 'Local Dev OTP ready. Enter test code 123456 below.',
+    normalizedPhone: phone,
+    message: 'Enter your 6-digit verification code to continue.',
   });
 }

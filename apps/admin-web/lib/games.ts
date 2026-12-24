@@ -452,6 +452,13 @@ export const DAILY_WORKOUT_SEQUENCE: readonly GameMode[] = [
   'squeeze_blink',
 ] as const;
 
+/** Only this single flagship game can be played free without signing in. */
+export const GUEST_FREE_MODE: PlayableMode = 'teleportation';
+
+export function isGuestPlayable(mode: PlayableMode): boolean {
+  return mode === GUEST_FREE_MODE;
+}
+
 export const SPEED_PRESETS = [
   { id: 'gentle', label: 'Gentle (0.75x)', multiplier: 0.75, proOnly: false },
   { id: 'standard', label: 'Standard (1.0x)', multiplier: 1.0, proOnly: false },

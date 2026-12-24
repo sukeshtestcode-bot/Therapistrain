@@ -128,6 +128,14 @@ export interface DailyComfortLog {
   created_at: string;
 }
 
+export interface ArticleCitation {
+  title: string;
+  authors: string;
+  journal: string;
+  year: number;
+  url?: string;
+}
+
 export interface VisionArticle {
   id: string;
   slug: string;
@@ -135,7 +143,7 @@ export interface VisionArticle {
   category: ArticleCategory;
   summary: string;
   body_markdown: string;
-  citations: unknown[];
+  citations: ArticleCitation[];
   is_pro_only: boolean;
   is_published: boolean;
   sort_order: number;

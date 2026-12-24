@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
-import { GAME_SPECS, type GameSpec } from '@/lib/games';
+import { useEffect, useState } from 'react';
+import { GAME_SPECS, isGuestPlayable, type GameSpec } from '@/lib/games';
 import { GameEmblem } from './game-emblem';
 
 export type WorkoutTabKey = 'regular' | 'pro' | 'color' | 'recovery';
@@ -158,6 +158,10 @@ export default function WorkoutTabs({
 }: WorkoutTabsProps) {
   const [activeTab, setActiveTab] = useState<WorkoutTabKey>(initialTab);
 
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
   const regularVisualGames = GAME_SPECS.filter(
     (g) => !g.isProOnly && g.category === 'visual_game'
   );
@@ -178,7 +182,7 @@ export default function WorkoutTabs({
   const totalColorCount = colorFreeGames.length + colorProGames.length;
 
   return (
-    <div className="space-y-8">
+    <div id="workout-tabs" className="space-y-8 scroll-mt-24">
       {/* Fluid 4-Tab Switcher on one clean horizontal pill row */}
       <div className="flex flex-col gap-2.5">
         <div
@@ -342,15 +346,33 @@ export default function WorkoutTabs({
               </p>
             </div>
 
+            {!isSignedIn && (
+              <div className="rounded-2xl border border-teal-400/30 bg-teal-500/10 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <p className="text-teal-100">
+                  <strong className="text-emerald-300">Guest Preview:</strong>{' '}
+                  Play <strong>Teleportation Saccades</strong> free without login. Sign in to unlock all other games and track streaks.
+                </p>
+                <Link
+                  href="/login"
+                  className="btn-fluid-primary shrink-0 rounded-full px-4 py-1.5 font-semibold text-white"
+                >
+                  Sign In to Unlock All &rarr;
+                </Link>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {regularVisualGames.map((game) => {
                 const style =
                   ACCENT_STYLES[game.accentColor] ?? ACCENT_STYLES.emerald;
+                const guestUnlocked = isSignedIn || isGuestPlayable(game.mode);
                 return (
                   <Link
                     key={game.mode}
                     href={`/workout/${game.mode}`}
-                    className={`group relative overflow-hidden rounded-2xl glass-card glass-card-interactive p-5 flex flex-col justify-between gap-5 ${style.hoverBorder}`}
+                    className={`group relative overflow-hidden rounded-2xl glass-card glass-card-interactive p-5 flex flex-col justify-between gap-5 ${
+                      guestUnlocked ? style.hoverBorder : 'opacity-85 hover:opacity-100 hover:border-teal-400/35'
+                    }`}
                   >
                     <div
                       aria-hidden="true"
@@ -371,9 +393,27 @@ export default function WorkoutTabs({
                             {game.badge}
                           </span>
                         </div>
-                        <span className="rounded-full bg-slate-950/70 border border-white/[0.07] px-2.5 py-0.5 text-[11px] font-mono text-slate-400 tabular-nums">
-                          {game.defaultDurationSeconds}s
-                        </span>
+                        {!isSignedIn && guestUnlocked ? (
+                          <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-200">
+                            Free Trial
+                          </span>
+                        ) : !isSignedIn ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-slate-950/80 px-2.5 py-0.5 text-[10px] font-semibold text-slate-300">
+                            <svg
+                              viewBox="0 0 16 16"
+                              fill="currentColor"
+                              className="h-2.5 w-2.5 text-teal-300"
+                              aria-hidden="true"
+                            >
+                              <path d="M5 7V5a3 3 0 0 1 6 0v2h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1zm1.5 0h3V5a1.5 1.5 0 0 0-3 0v2z" />
+                            </svg>
+                            Sign In
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-slate-950/70 border border-white/[0.07] px-2.5 py-0.5 text-[11px] font-mono text-slate-400 tabular-nums">
+                            {game.defaultDurationSeconds}s
+                          </span>
+                        )}
                       </div>
 
                       <div>
@@ -390,8 +430,20 @@ export default function WorkoutTabs({
                       <span className="text-slate-400 truncate pr-2">
                         {game.tagline}
                       </span>
-                      <span className="shrink-0 inline-flex items-center gap-1 font-semibold text-teal-300 group-hover:text-emerald-300">
-                        <span>Play</span>
+                      <span
+                        className={`shrink-0 inline-flex items-center gap-1 font-semibold ${
+                          guestUnlocked
+                            ? 'text-teal-300 group-hover:text-emerald-300'
+                            : 'text-slate-300 group-hover:text-teal-200'
+                        }`}
+                      >
+                        <span>
+                          {!isSignedIn && guestUnlocked
+                            ? 'Play Free'
+                            : guestUnlocked
+                              ? 'Play'
+                              : 'Sign In to Play'}
+                        </span>
                         <span
                           aria-hidden="true"
                           className="inline-block transition-transform duration-300 group-hover:translate-x-1"
@@ -573,9 +625,23 @@ export default function WorkoutTabs({
                             {game.badge}
                           </span>
                         </div>
-                        <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-mono text-emerald-300">
-                          Free &middot; {game.defaultDurationSeconds}s
-                        </span>
+                        {isSignedIn ? (
+                          <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-mono text-emerald-300">
+                            Free &middot; {game.defaultDurationSeconds}s
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-slate-950/80 px-2.5 py-0.5 text-[10px] font-semibold text-slate-300">
+                            <svg
+                              viewBox="0 0 16 16"
+                              fill="currentColor"
+                              className="h-2.5 w-2.5 text-teal-300"
+                              aria-hidden="true"
+                            >
+                              <path d="M5 7V5a3 3 0 0 1 6 0v2h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1zm1.5 0h3V5a1.5 1.5 0 0 0-3 0v2z" />
+                            </svg>
+                            Sign In
+                          </span>
+                        )}
                       </div>
 
                       <div>
@@ -593,7 +659,7 @@ export default function WorkoutTabs({
                         {game.tagline}
                       </span>
                       <span className="shrink-0 inline-flex items-center gap-1 font-semibold text-teal-300 group-hover:text-emerald-300">
-                        <span>Play Free</span>
+                        <span>{isSignedIn ? 'Play Free' : 'Sign In to Play'}</span>
                         <span
                           aria-hidden="true"
                           className="inline-block transition-transform duration-300 group-hover:translate-x-1"
@@ -696,7 +762,7 @@ export default function WorkoutTabs({
                   </div>
                 </div>
                 <span className="relative shrink-0 rounded-full border border-teal-400/35 bg-teal-500/15 px-4 py-2 text-xs font-semibold text-teal-200 group-hover:bg-teal-500/25 transition">
-                  Start &rarr;
+                  {isSignedIn ? 'Start →' : 'Sign In →'}
                 </span>
               </Link>
             ))}

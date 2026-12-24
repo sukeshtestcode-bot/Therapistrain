@@ -3,11 +3,12 @@ import type { ReactNode } from 'react';
 import { getCurrentSession } from '@/lib/data';
 import { isSupabaseConfigured } from '@/lib/env';
 import { TherapiStrainLogo } from './therapistrain-logo';
+import TopNavDropdowns, { type NavTabId } from './top-nav-dropdowns';
 import WellnessDisclaimerModal from './wellness-disclaimer-modal';
 
 interface ConsumerShellProps {
   children: ReactNode;
-  activeNav: 'home' | 'plan' | 'activity' | 'articles' | 'comfort' | 'settings' | 'pro';
+  activeNav: NavTabId;
 }
 
 export default async function ConsumerShell({
@@ -52,25 +53,11 @@ export default async function ConsumerShell({
               <TherapiStrainLogo
                 size="lg"
                 animateEye
-                subtitle="Dynamic Vision & Comfort"
+                subtitle="Improve Vision with Eye Yoga"
               />
             </Link>
 
-            <nav className="hidden md:flex items-center gap-0.5 rounded-full border border-white/[0.07] bg-slate-900/60 p-1 text-xs">
-              {navItems.map((item) => (
-                <Link
-                  key={item.id}
-                  href={item.href}
-                  className={`whitespace-nowrap rounded-full px-3 py-1.5 transition-all duration-200 ${
-                    activeNav === item.id
-                      ? 'bg-gradient-to-r from-emerald-500/25 via-teal-500/20 to-sky-500/20 text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] border border-teal-400/30'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] border border-transparent'
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
+            <TopNavDropdowns activeNav={activeNav} />
           </div>
 
           <div className="flex items-center gap-2 text-xs shrink-0">
@@ -143,19 +130,19 @@ export default async function ConsumerShell({
                   href="/pro"
                   className="whitespace-nowrap rounded-full border border-amber-400/45 bg-amber-500/15 px-3 py-1.5 text-[11px] font-bold text-amber-200 hover:bg-amber-500/25 transition"
                 >
-                  ★ Pro Plans
+                  ★ Pro
                 </Link>
                 <Link
                   href="/login"
-                  className="btn-fluid-primary rounded-full px-4 py-1.5 font-semibold text-white"
+                  className="whitespace-nowrap rounded-full border border-white/[0.12] bg-slate-900/70 px-3.5 py-1.5 font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition"
                 >
                   Sign In
                 </Link>
                 <Link
-                  href="/admin/users"
-                  className="rounded-full border border-white/[0.1] bg-slate-900/70 px-3.5 py-1.5 text-slate-300 hover:bg-slate-800 hover:text-white transition"
+                  href="/login?mode=signup"
+                  className="btn-fluid-primary whitespace-nowrap rounded-full px-3.5 py-1.5 font-semibold text-white"
                 >
-                  Admin
+                  Sign Up
                 </Link>
               </>
             )}

@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getCurrentSession, recordTrainingSessionData } from '@/lib/data';
-import { GAME_SPEC_MAP, type PlayableMode } from '@/lib/games';
+import {
+  GAME_SPEC_MAP,
+  isGuestPlayable,
+  type PlayableMode,
+} from '@/lib/games';
 
 export async function POST(request: Request) {
   const session = await getCurrentSession();
@@ -22,6 +26,14 @@ export async function POST(request: Request) {
   }
 
   const spec = GAME_SPEC_MAP[mode];
+
+  // Enforce login gate on server: guests may play ONLY the single free preview game
+  if (!session && !isGuestPlayable(mode)) {
+    return NextResponse.json(
+      { error: 'Please sign in to play this drill.' },
+      { status: 401 }
+    );
+  }
 
   // Enforce Pro entitlement on server for Pro-exclusive drills
   if (spec.isProOnly && !session?.isPro) {

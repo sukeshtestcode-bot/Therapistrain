@@ -63,7 +63,7 @@ export default async function ActivityPage() {
         </div>
 
         {/* Activity Summary Metric Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
+        <div id="activity-metrics" className="scroll-mt-24 grid grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
           <div className="rounded-2xl glass-card p-5">
             <p className="text-xs text-slate-400">Sessions Logged</p>
             <p className="text-2xl font-bold text-white mt-1">{sessions.length}</p>
@@ -89,7 +89,7 @@ export default async function ActivityPage() {
         </div>
 
         {/* Full Recent Training Sessions Table */}
-        <section className="space-y-3">
+        <section id="recent-sessions" className="scroll-mt-24 space-y-3">
           <h2 className="text-base font-bold text-white">
             Recent Training Sessions
           </h2>

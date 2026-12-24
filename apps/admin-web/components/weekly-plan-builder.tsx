@@ -308,7 +308,7 @@ export default function WeeklyPlanBuilder({
       </section>
 
       {/* One-Click Weekly Templates */}
-      <section className="space-y-3">
+      <section id="plan-templates" className="scroll-mt-24 space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold uppercase tracking-wider text-slate-400">
             Quick-Start Weekly Templates
@@ -340,7 +340,7 @@ export default function WeeklyPlanBuilder({
       </section>
 
       {/* 7-Day Interactive Schedule Grid */}
-      <section className="space-y-4">
+      <section id="schedule-grid" className="scroll-mt-24 space-y-4">
         <h2 className="text-lg font-bold text-white">7-Day Schedule</h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">

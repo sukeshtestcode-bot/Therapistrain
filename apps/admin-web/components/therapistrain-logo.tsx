@@ -163,17 +163,17 @@ export function TherapiStrainLogo({
       <span className="inline-flex flex-col leading-none">
         <span
           aria-label="TherapiStrain"
-          className={`inline-flex items-baseline font-extrabold tracking-[-0.035em] leading-none pt-[0.26em] ${cfg.text}`}
+          className={`inline-flex items-baseline font-extrabold tracking-[-0.035em] leading-none pt-[0.36em] ${cfg.text}`}
         >
           <span className="text-white">Therap</span>
 
-          {/* Pivotal lowercase "i" using dotless ı + glowing Eye as its dot */}
-          <span className="relative inline-flex justify-center px-[0.21em]">
+          {/* Pivotal lowercase "i" using dotless ı + prominent glowing Eye as its dot */}
+          <span className="relative inline-flex justify-center px-[0.30em]">
             <svg
               viewBox="0 0 38 22"
               fill="none"
               aria-hidden="true"
-              className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-[0.76em] w-[0.68em] h-[0.40em] overflow-visible drop-shadow-[0_0_8px_rgba(45,212,191,0.85)]"
+              className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-[0.74em] w-[0.94em] h-[0.54em] overflow-visible drop-shadow-[0_0_10px_rgba(45,212,191,0.9)]"
             >
               <defs>
                 <linearGradient
@@ -188,10 +188,15 @@ export function TherapiStrainLogo({
                   <stop offset="50%" stopColor="#2dd4bf" />
                   <stop offset="100%" stopColor="#38bdf8" />
                 </linearGradient>
-                <radialGradient id={`${uid}-wordIris`} cx="50%" cy="45%" r="55%">
-                  <stop offset="0%" stopColor="#a7f3d0" />
-                  <stop offset="48%" stopColor="#14b8a6" />
-                  <stop offset="100%" stopColor="#0284c7" />
+                <radialGradient id={`${uid}-wordSclera`} cx="50%" cy="45%" r="60%">
+                  <stop offset="0%" stopColor="#f0fdfa" />
+                  <stop offset="65%" stopColor="#ccfbf1" />
+                  <stop offset="100%" stopColor="#99f6e4" />
+                </radialGradient>
+                <radialGradient id={`${uid}-wordIris`} cx="45%" cy="40%" r="58%">
+                  <stop offset="0%" stopColor="#2dd4bf" />
+                  <stop offset="55%" stopColor="#0f766e" />
+                  <stop offset="100%" stopColor="#0c4a6e" />
                 </radialGradient>
                 <clipPath id={`${uid}-wordClip`}>
                   <path d="M3.2 11 C8.4 3, 29.6 3, 34.8 11 C29.6 19, 8.4 19, 3.2 11 Z" />
@@ -202,30 +207,30 @@ export function TherapiStrainLogo({
                 <ellipse
                   cx="19"
                   cy="11"
-                  rx="13"
-                  ry="7"
+                  rx="15"
+                  ry="8"
                   fill="#14b8a6"
-                  fillOpacity="0.18"
+                  fillOpacity="0.22"
                 />
                 <g className={animateEye ? 'logo-eye-blink' : undefined}>
                   <path
-                    d="M2.5 11 C8 2.2, 30 2.2, 35.5 11 C30 19.8, 8 19.8, 2.5 11 Z"
-                    fill="#03111c"
+                    d="M2.2 11 C8 1.8, 30 1.8, 35.8 11 C30 20.2, 8 20.2, 2.2 11 Z"
+                    fill={`url(#${uid}-wordSclera)`}
                     stroke={`url(#${uid}-wordEye)`}
-                    strokeWidth="2.6"
+                    strokeWidth="2.5"
                     strokeLinejoin="round"
                   />
                   <g clipPath={`url(#${uid}-wordClip)`}>
                     <g className={animateEye ? 'logo-word-eye-roll' : undefined}>
-                      <circle cx="19" cy="11" r="6.1" fill={`url(#${uid}-wordIris)`} />
-                      <circle cx="19" cy="11" r="2.8" fill="#020617" />
-                      <circle cx="21.1" cy="8.9" r="1.45" fill="#ffffff" />
+                      <circle cx="19" cy="11" r="6.4" fill={`url(#${uid}-wordIris)`} />
+                      <circle cx="19" cy="11" r="3.4" fill="#020617" />
+                      <circle cx="21.3" cy="8.7" r="1.5" fill="#ffffff" />
                       <circle
-                        cx="17.1"
-                        cy="12.8"
-                        r="0.7"
+                        cx="16.9"
+                        cy="13.1"
+                        r="0.75"
                         fill="#ffffff"
-                        fillOpacity="0.75"
+                        fillOpacity="0.8"
                       />
                     </g>
                   </g>

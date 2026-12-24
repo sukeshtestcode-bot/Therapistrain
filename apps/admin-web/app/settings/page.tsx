@@ -54,7 +54,7 @@ export default async function SettingsPage({
         ) : (
           <>
             {/* Profile Preferences */}
-            <section className="rounded-3xl glass-panel p-6 sm:p-7 space-y-5">
+            <section id="training-preferences" className="scroll-mt-24 rounded-3xl glass-panel p-6 sm:p-7 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-bold text-white">
@@ -186,7 +186,7 @@ export default async function SettingsPage({
             </section>
 
             {/* Wellness & Privacy Notice */}
-            <section className="rounded-3xl glass-card p-6 sm:p-7 space-y-2">
+            <section id="wellness-compliance" className="scroll-mt-24 rounded-3xl glass-card p-6 sm:p-7 space-y-2">
               <h2 className="text-base font-bold text-white">
                 Wellness &amp; Privacy Compliance
               </h2>
@@ -202,7 +202,7 @@ export default async function SettingsPage({
             </section>
 
             {/* Required App Store Delete Account Flow */}
-            <section className="rounded-3xl border border-rose-500/30 bg-rose-950/15 backdrop-blur-md p-6 sm:p-7 space-y-3">
+            <section id="delete-account" className="scroll-mt-24 rounded-3xl border border-rose-500/30 bg-rose-950/15 backdrop-blur-md p-6 sm:p-7 space-y-3">
               <h2 className="text-base font-bold text-rose-300">Delete Account</h2>
               <p className="text-xs text-slate-400 leading-relaxed">
                 Permanently remove your profile, training telemetry, and daily comfort logs from TherapiStrain. This action cannot be undone.

@@ -9,6 +9,7 @@ import type {
   UserEntitlement,
   VisionArticle,
 } from './database.types';
+import { buildStarterVisionArticles } from './vision-research-seed';
 import type { WeeklyPlan } from './weekly-plan';
 
 export interface LocalDbSchema {
@@ -20,6 +21,7 @@ export interface LocalDbSchema {
   support_tickets: SupportTicket[];
   admin_audit_logs: AdminAuditLog[];
   weekly_plans?: Record<string, WeeklyPlan>;
+  local_pins?: Record<string, string>;
 }
 
 const DB_PATH = path.join(process.cwd(), '.local-dev-db.json');
@@ -212,59 +214,7 @@ function createSeedDb(): LocalDbSchema {
         created_at: daysAgoIso(1),
       },
     ],
-    vision_articles: [
-      {
-        id: '40000000-0000-4000-8000-000000000001',
-        slug: 'how-20-20-20-relaxes-focus',
-        title: 'How the 20-20-20 Rule Relaxes Your Focusing Muscle',
-        category: 'ergonomics',
-        summary:
-          'Why shifting gaze 20 feet away resets ciliary muscle lock during heavy screen days.',
-        body_markdown:
-          'Holding near focus for hours keeps the internal ciliary muscle continuously contracted. Looking at an object at least 20 feet away for 20 seconds allows that muscle to fully relax before visual fatigue builds up.\n\n**Practical Tip:** Pair every 20-20-20 gaze break with three slow, complete blinks to refresh your tear film and keep your eyes comfortable through long work sessions.',
-        citations: [],
-        is_pro_only: false,
-        is_published: true,
-        sort_order: 1,
-        author_id: DEMO_ADMIN_ID,
-        created_at: daysAgoIso(25),
-        updated_at: daysAgoIso(25),
-      },
-      {
-        id: '40000000-0000-4000-8000-000000000002',
-        slug: 'complete-vs-partial-blinking',
-        title: 'Complete vs. Partial Blinking: Protecting Your Tear Film',
-        category: 'blink_science',
-        summary:
-          'Screen concentration cuts blink rates in half and triggers incomplete blinks.',
-        body_markdown:
-          'When your upper eyelid stops short of touching your lower lid, the meibomian glands fail to release protective tear oils. Performing slow, gentle squeeze-blinks restores full tear coverage across the cornea.\n\nTry the **Squeeze-Blink Coach** drill for 60 seconds after intense reading or video calls to reset healthy blink habits.',
-        citations: [],
-        is_pro_only: false,
-        is_published: true,
-        sort_order: 2,
-        author_id: DEMO_ADMIN_ID,
-        created_at: daysAgoIso(24),
-        updated_at: daysAgoIso(24),
-      },
-      {
-        id: '40000000-0000-4000-8000-000000000003',
-        slug: 'understanding-binocular-eye-teaming',
-        title: 'Binocular Eye Teaming & Dynamic Visual Tracking',
-        category: 'research',
-        summary:
-          'How smooth pursuit, saccades, and convergence work together during reading and sports.',
-        body_markdown:
-          'Clear, comfortable vision requires both eyes to aim at the exact same point in space while smoothly adjusting focus. Structured visual tracking drills train coordination, reaction speed, and endurance.\n\nCombining **Teleportation Saccades**, **Zig-Zag Smooth Pursuit**, and **Multiple Object Tracking** creates a balanced 3-minute dynamic vision routine.',
-        citations: [],
-        is_pro_only: true,
-        is_published: true,
-        sort_order: 3,
-        author_id: DEMO_ADMIN_ID,
-        created_at: daysAgoIso(23),
-        updated_at: daysAgoIso(23),
-      },
-    ],
+    vision_articles: buildStarterVisionArticles(DEMO_ADMIN_ID, daysAgoIso),
     support_tickets: [],
     admin_audit_logs: [
       {
@@ -284,6 +234,28 @@ function createSeedDb(): LocalDbSchema {
   };
 }
 
+function mergeStarterArticlesIfMissing(db: LocalDbSchema): boolean {
+  const starterArticles = buildStarterVisionArticles(DEMO_ADMIN_ID, daysAgoIso);
+  let changed = false;
+
+  for (const starter of starterArticles) {
+    const existing = db.vision_articles.find((a) => a.slug === starter.slug);
+    if (!existing) {
+      db.vision_articles.push(starter);
+      changed = true;
+    } else if (
+      (!existing.citations || existing.citations.length === 0) &&
+      starter.citations.length > 0
+    ) {
+      existing.citations = starter.citations;
+      existing.body_markdown = starter.body_markdown;
+      changed = true;
+    }
+  }
+
+  return changed;
+}
+
 export function readLocalDb(): LocalDbSchema {
   if (!fs.existsSync(DB_PATH)) {
     const seeded = createSeedDb();
@@ -293,7 +265,11 @@ export function readLocalDb(): LocalDbSchema {
 
   try {
     const raw = fs.readFileSync(DB_PATH, 'utf-8');
-    return JSON.parse(raw) as LocalDbSchema;
+    const parsed = JSON.parse(raw) as LocalDbSchema;
+    if (mergeStarterArticlesIfMissing(parsed)) {
+      writeLocalDb(parsed);
+    }
+    return parsed;
   } catch {
     const seeded = createSeedDb();
     writeLocalDb(seeded);

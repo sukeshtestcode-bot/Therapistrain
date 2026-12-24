@@ -874,7 +874,7 @@ export async function deleteOwnAccountData(userId: string): Promise<void> {
   await supabase.auth.signOut();
 }
 
-export async function createOrSignInLocalDevUser(phone: string): Promise<Profile> {
+export async function signInLocalOwnerAccount(phone: string): Promise<Profile> {
   const db = readLocalDb();
   const normalized = phone.trim();
   let profile = db.profiles.find((p) => p.phone_number === normalized);
@@ -883,8 +883,8 @@ export async function createOrSignInLocalDevUser(phone: string): Promise<Profile
     profile = {
       id: crypto.randomUUID(),
       phone_number: normalized,
-      display_name: null,
-      role: 'free_user',
+      display_name: 'Owner (Super Admin)',
+      role: 'super_admin',
       is_banned: false,
       wellness_disclaimer_accepted_at: null,
       daily_goal_minutes: 3,
@@ -895,7 +895,11 @@ export async function createOrSignInLocalDevUser(phone: string): Promise<Profile
       created_at: now,
       updated_at: now,
     };
-    db.profiles.push(profile);
+    db.profiles.unshift(profile);
+    writeLocalDb(db);
+  } else if (profile.role !== 'super_admin') {
+    profile.role = 'super_admin';
+    profile.updated_at = new Date().toISOString();
     writeLocalDb(db);
   }
 
@@ -905,6 +909,113 @@ export async function createOrSignInLocalDevUser(phone: string): Promise<Profile
     encodeDevSession({
       userId: profile.id,
       phone: profile.phone_number ?? normalized,
+      role: profile.role,
+      isBanned: profile.is_banned,
+    }),
+    {
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 60 * 60 * 24 * 7,
+    }
+  );
+
+  return profile;
+}
+
+function hashLocalPin(pin: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(pin, salt, 32).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyHashedLocalPin(pin: string, stored: string): boolean {
+  const [salt, expectedHex] = stored.split(':');
+  if (!salt || !expectedHex) return false;
+  const derived = crypto.scryptSync(pin, salt, 32);
+  const expected = Buffer.from(expectedHex, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+export async function registerLocalConsumerAccount(input: {
+  phone: string;
+  displayName: string;
+  pin: string;
+}): Promise<Profile> {
+  const db = readLocalDb();
+  const normalized = input.phone.trim();
+
+  if (db.profiles.some((p) => p.phone_number === normalized)) {
+    throw new Error('An account with this phone number already exists. Please sign in.');
+  }
+
+  const now = new Date().toISOString();
+  const profile: Profile = {
+    id: crypto.randomUUID(),
+    phone_number: normalized,
+    display_name: input.displayName.trim() || null,
+    role: 'free_user',
+    is_banned: false,
+    wellness_disclaimer_accepted_at: now,
+    daily_goal_minutes: 3,
+    preferred_speed_preset: 'standard',
+    current_streak_days: 0,
+    longest_streak_days: 0,
+    last_training_date: null,
+    created_at: now,
+    updated_at: now,
+  };
+
+  db.profiles.unshift(profile);
+  if (!db.local_pins) db.local_pins = {};
+  db.local_pins[profile.id] = hashLocalPin(input.pin);
+  writeLocalDb(db);
+
+  const cookieStore = await cookies();
+  cookieStore.set(
+    DEV_SESSION_COOKIE,
+    encodeDevSession({
+      userId: profile.id,
+      phone: normalized,
+      role: profile.role,
+      isBanned: profile.is_banned,
+    }),
+    {
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 60 * 60 * 24 * 7,
+    }
+  );
+
+  return profile;
+}
+
+export async function verifyAndSignInLocalConsumer(
+  phone: string,
+  pin: string
+): Promise<Profile | null> {
+  const db = readLocalDb();
+  const normalized = phone.trim();
+  const profile = db.profiles.find((p) => p.phone_number === normalized);
+  if (!profile) return null;
+
+  const storedHash = db.local_pins?.[profile.id];
+  if (!storedHash || !verifyHashedLocalPin(pin, storedHash)) {
+    return null;
+  }
+
+  if (profile.is_banned) {
+    throw new Error('This account is currently restricted.');
+  }
+
+  const cookieStore = await cookies();
+  cookieStore.set(
+    DEV_SESSION_COOKIE,
+    encodeDevSession({
+      userId: profile.id,
+      phone: normalized,
       role: profile.role,
       isBanned: profile.is_banned,
     }),

@@ -3,9 +3,9 @@ import type { ReactNode } from 'react';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'TherapiStrain — Dynamic Vision Training & Eye Comfort',
+  title: 'TherapiStrain — Improve Vision with Eye Yoga',
   description:
-    'Daily 3-minute dynamic vision training, visual comfort drills, healthy blink habits, and Super-Admin CMS portal.',
+    'Daily 3-minute eye yoga, dynamic vision training, visual comfort drills, healthy blink habits, and Super-Admin CMS portal.',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

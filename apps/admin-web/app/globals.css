@@ -205,31 +205,31 @@ body {
   animation: gentlePulseGlow 2s ease-in-out infinite;
 }
 
-/* Living TherapiStrain logo eye choreography: up/down float, smooth roll & natural blink */
+/* Living TherapiStrain logo eye choreography: prominent up/down float, bold smooth roll & crisp blink */
 @keyframes logoEyeFloat {
   0%, 100% {
     transform: translate3d(0, 0, 0);
   }
-  30% {
-    transform: translate3d(0, -2.2px, 0);
+  35% {
+    transform: translate3d(0, -3.2px, 0);
   }
-  68% {
-    transform: translate3d(0, 1.2px, 0);
+  72% {
+    transform: translate3d(0, 1.4px, 0);
   }
 }
 
 @keyframes logoEyeBlink {
-  0%, 76%, 91%, 100% {
+  0%, 64%, 84%, 100% {
     transform: scaleY(1);
   }
+  70% {
+    transform: scaleY(0.04);
+  }
+  76% {
+    transform: scaleY(0.04);
+  }
   81% {
-    transform: scaleY(0.06);
-  }
-  84% {
-    transform: scaleY(0.06);
-  }
-  89% {
-    transform: scaleY(1.04);
+    transform: scaleY(1.08);
   }
 }
 
@@ -237,48 +237,48 @@ body {
   0%, 100% {
     transform: translate3d(0px, 0px, 0);
   }
-  10% {
-    transform: translate3d(0px, -2.4px, 0);
+  12% {
+    transform: translate3d(0px, -3.6px, 0);
   }
-  22% {
-    transform: translate3d(0px, 2.4px, 0);
+  24% {
+    transform: translate3d(0px, 3.6px, 0);
   }
-  34% {
-    transform: translate3d(-4.2px, 0.4px, 0);
+  36% {
+    transform: translate3d(-6.8px, 0.8px, 0);
   }
-  45% {
-    transform: translate3d(-2.6px, -2.2px, 0);
+  48% {
+    transform: translate3d(-4.5px, -3.2px, 0);
   }
-  56% {
-    transform: translate3d(0.6px, -2.5px, 0);
+  60% {
+    transform: translate3d(0.8px, -3.8px, 0);
   }
-  67% {
-    transform: translate3d(4.2px, -0.5px, 0);
+  72% {
+    transform: translate3d(6.8px, -0.6px, 0);
   }
-  78% {
-    transform: translate3d(2.6px, 2.2px, 0);
+  84% {
+    transform: translate3d(4.2px, 3.4px, 0);
   }
-  89% {
-    transform: translate3d(-2.4px, 1.8px, 0);
+  92% {
+    transform: translate3d(-3.8px, 2.8px, 0);
   }
 }
 
 .logo-eye-float {
   transform-box: fill-box;
   transform-origin: center;
-  animation: logoEyeFloat 4.2s ease-in-out infinite;
+  animation: logoEyeFloat 3.2s ease-in-out infinite;
   will-change: transform;
 }
 
 .logo-eye-blink {
   transform-box: fill-box;
   transform-origin: center;
-  animation: logoEyeBlink 5.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: logoEyeBlink 3.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   will-change: transform;
 }
 
 .logo-word-eye-roll {
-  animation: logoWordEyeRoll 8.6s ease-in-out infinite;
+  animation: logoWordEyeRoll 5.4s ease-in-out infinite;
   will-change: transform;
 }
 

@@ -23,15 +23,17 @@ export default async function AdminLayout({
               <p className="text-xs uppercase tracking-wider text-emerald-400 font-semibold">
                 Host Console
               </p>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[10px] font-medium border ${
-                  supabaseMode
-                    ? 'border-emerald-700/60 bg-emerald-950/60 text-emerald-300'
-                    : 'border-amber-700/60 bg-amber-950/60 text-amber-300'
-                }`}
-              >
-                {supabaseMode ? 'Supabase' : 'Local Dev'}
-              </span>
+              {process.env.NODE_ENV === 'development' && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium border ${
+                    supabaseMode
+                      ? 'border-emerald-700/60 bg-emerald-950/60 text-emerald-300'
+                      : 'border-amber-700/60 bg-amber-950/60 text-amber-300'
+                  }`}
+                >
+                  {supabaseMode ? 'Supabase' : 'Local Dev'}
+                </span>
+              )}
             </div>
             <div className="mt-2">
               <TherapiStrainLogo size="md" animateEye />

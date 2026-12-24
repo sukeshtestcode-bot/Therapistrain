@@ -61,7 +61,7 @@ export default async function ConsumerShell({
           </div>
 
           <div className="flex items-center gap-2 text-xs shrink-0">
-            {!supabaseMode && (
+            {!supabaseMode && process.env.NODE_ENV === 'development' && (
               <span className="hidden xl:inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-300">
                 <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
                 Local Dev

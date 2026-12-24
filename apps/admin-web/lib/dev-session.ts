@@ -515,3 +515,101 @@ export async function sendOtpEmail(input: {
   }
   return { ok: true, provider: 'brevo' };
 }
+
+// ---------------------------------------------------------------------------
+// Email + Password Auth Helpers (Salted Scrypt + Signed Serverless Vault)
+// ---------------------------------------------------------------------------
+
+export function hashPasswordScrypt(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 32).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+export function verifyPasswordScrypt(
+  password: string,
+  stored: string
+): boolean {
+  const [salt, expectedHex] = stored.split(':');
+  if (!salt || !expectedHex) return false;
+  const derived = crypto.scryptSync(password, salt, 32);
+  const expected = Buffer.from(expectedHex, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+export interface LocalVaultAccount {
+  u: string; // userId
+  e: string; // normalized email
+  h: string; // scrypt password hash
+  n: string; // displayName
+  p?: string; // optional phone (E.164)
+}
+
+export function signAccountVault(accounts: LocalVaultAccount[]): string {
+  const capped = accounts.slice(0, 6);
+  const body = Buffer.from(JSON.stringify(capped), 'utf-8').toString(
+    'base64url'
+  );
+  return `${body}.${sign(body)}`;
+}
+
+export function verifyAccountVault(
+  raw: string | undefined
+): LocalVaultAccount[] {
+  if (!raw) return [];
+  const dot = raw.lastIndexOf('.');
+  if (dot <= 0) return [];
+  const body = raw.slice(0, dot);
+  const sig = raw.slice(dot + 1);
+  const expected = sign(body);
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return [];
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(body, 'base64url').toString('utf-8')
+    ) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (x): x is LocalVaultAccount =>
+          Boolean(x && typeof x === 'object' && 'u' in x && 'e' in x && 'h' in x)
+      )
+      .slice(0, 6);
+  } catch {
+    return [];
+  }
+}
+
+export function readOwnerPasswordConfig(): {
+  email: string | null;
+  password: string | null;
+} {
+  let email = stripQuotes(process.env.LOCAL_OWNER_EMAIL);
+  let password = stripQuotes(process.env.LOCAL_OWNER_PASSWORD);
+  if (!email || !password) {
+    try {
+      const envPath = path.join(process.cwd(), '.env.local');
+      if (fs.existsSync(envPath)) {
+        const content = fs.readFileSync(envPath, 'utf-8');
+        for (const line of content.split(/\r?\n/)) {
+          const trimmed = line.trim();
+          if (!trimmed || trimmed.startsWith('#')) continue;
+          const eqIdx = trimmed.indexOf('=');
+          if (eqIdx === -1) continue;
+          const key = trimmed.slice(0, eqIdx).trim();
+          const val = stripQuotes(trimmed.slice(eqIdx + 1));
+          if (key === 'LOCAL_OWNER_EMAIL' && !email) email = val;
+          if (key === 'LOCAL_OWNER_PASSWORD' && !password) password = val;
+        }
+      }
+    } catch {
+      // ignore fs errors on serverless
+    }
+  }
+  return {
+    email: email ? normalizeEmail(email) : null,
+    password: password ?? null,
+  };
+}

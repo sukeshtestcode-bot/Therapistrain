@@ -55,117 +55,106 @@ final class AppState {
         loadLocalCache()
     }
 
-    // MARK: - Auth (Supabase Email OTP & Phone OTP)
+    // MARK: - Auth (Email + Password via Supabase, Phone Optional)
 
-    func sendEmailOTP(email: String) async throws {
+    func signInWithEmailPassword(email: String, password: String) async throws {
         let normalized = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let url = AppConfig.supabaseURL.appendingPathComponent("auth/v1/otp")
-        var req = URLRequest(url: url)
+        var components = URLComponents(
+            url: AppConfig.supabaseURL.appendingPathComponent("auth/v1/token"),
+            resolvingAgainstBaseURL: false
+        )!
+        components.queryItems = [URLQueryItem(name: "grant_type", value: "password")]
+
+        var req = URLRequest(url: components.url!)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(AppConfig.supabasePublishableKey, forHTTPHeaderField: "apikey")
         req.httpBody = try JSONSerialization.data(withJSONObject: [
             "email": normalized,
-            "create_user": true,
-        ])
-
-        let (data, response) = try await URLSession.shared.data(for: req)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            let msg = String(data: data, encoding: .utf8) ?? "Unable to send email code."
-            throw NSError(domain: "TherapiStrainAuth", code: 1, userInfo: [NSLocalizedDescriptionKey: msg])
-        }
-    }
-
-    func verifyEmailOTP(email: String, code: String, name: String?) async throws {
-        let normalized = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let url = AppConfig.supabaseURL.appendingPathComponent("auth/v1/verify")
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue(AppConfig.supabasePublishableKey, forHTTPHeaderField: "apikey")
-        req.httpBody = try JSONSerialization.data(withJSONObject: [
-            "email": normalized,
-            "token": code,
-            "type": "email",
+            "password": password,
         ])
 
         let (data, response) = try await URLSession.shared.data(for: req)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw NSError(
                 domain: "TherapiStrainAuth",
-                code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "Invalid email address or verification code."]
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Invalid email address or password."]
             )
         }
-
-        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let token = json["access_token"] as? String,
-           let user = json["user"] as? [String: Any],
-           let uid = user["id"] as? String {
-            self.accessToken = token
-            self.userID = uid
-            self.emailAddress = normalized
-            self.displayName = (name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
-                ? name!.trimmingCharacters(in: .whitespacesAndNewlines)
-                : normalized
-            self.isSignedIn = true
-            self.showAuthSheet = false
-            self.authPromptReason = nil
-            persistLocalCache()
-        }
+        applyAuthResponse(data: data, fallbackEmail: normalized, fallbackName: nil, fallbackPhone: nil)
     }
 
-    func sendPhoneOTP(phone: String) async throws {
-        let url = AppConfig.supabaseURL.appendingPathComponent("auth/v1/otp")
+    func signUpWithEmailPassword(
+        name: String,
+        email: String,
+        password: String,
+        optionalPhone: String?
+    ) async throws -> Bool {
+        let normalized = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanPhone = optionalPhone?.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let url = AppConfig.supabaseURL.appendingPathComponent("auth/v1/signup")
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(AppConfig.supabasePublishableKey, forHTTPHeaderField: "apikey")
-        req.httpBody = try JSONSerialization.data(withJSONObject: ["phone": phone])
 
-        let (data, response) = try await URLSession.shared.data(for: req)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            let msg = String(data: data, encoding: .utf8) ?? "Unable to send SMS code."
-            throw NSError(domain: "TherapiStrainAuth", code: 1, userInfo: [NSLocalizedDescriptionKey: msg])
+        var meta: [String: Any] = ["display_name": cleanName]
+        if let cleanPhone, !cleanPhone.isEmpty {
+            meta["phone_number"] = cleanPhone
         }
-    }
 
-    func verifyPhoneOTP(phone: String, code: String, name: String?) async throws {
-        let url = AppConfig.supabaseURL.appendingPathComponent("auth/v1/verify")
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue(AppConfig.supabasePublishableKey, forHTTPHeaderField: "apikey")
         req.httpBody = try JSONSerialization.data(withJSONObject: [
-            "phone": phone,
-            "token": code,
-            "type": "sms",
+            "email": normalized,
+            "password": password,
+            "data": meta,
         ])
 
         let (data, response) = try await URLSession.shared.data(for: req)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw NSError(
-                domain: "TherapiStrainAuth",
-                code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "Invalid phone number or verification code."]
-            )
+            let msg = String(data: data, encoding: .utf8) ?? "Unable to create account."
+            throw NSError(domain: "TherapiStrainAuth", code: 2, userInfo: [NSLocalizedDescriptionKey: msg])
         }
 
-        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let token = json["access_token"] as? String,
-           let user = json["user"] as? [String: Any],
-           let uid = user["id"] as? String {
-            self.accessToken = token
-            self.userID = uid
-            self.phoneNumber = phone
-            self.displayName = (name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
-                ? name!.trimmingCharacters(in: .whitespacesAndNewlines)
-                : phone
-            self.isSignedIn = true
-            self.showAuthSheet = false
-            self.authPromptReason = nil
-            persistLocalCache()
+        return applyAuthResponse(
+            data: data,
+            fallbackEmail: normalized,
+            fallbackName: cleanName,
+            fallbackPhone: cleanPhone
+        )
+    }
+
+    @discardableResult
+    private func applyAuthResponse(
+        data: Data,
+        fallbackEmail: String,
+        fallbackName: String?,
+        fallbackPhone: String?
+    ) -> Bool {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let token = json["access_token"] as? String,
+              let user = json["user"] as? [String: Any],
+              let uid = user["id"] as? String else {
+            return false
         }
+        let userMeta = user["user_metadata"] as? [String: Any]
+        let metaName = userMeta?["display_name"] as? String
+        let resolvedName = [fallbackName, metaName, fallbackEmail]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first(where: { !$0.isEmpty }) ?? fallbackEmail
+
+        self.accessToken = token
+        self.userID = uid
+        self.emailAddress = fallbackEmail
+        self.phoneNumber = (fallbackPhone?.isEmpty == false) ? fallbackPhone : (userMeta?["phone_number"] as? String)
+        self.displayName = resolvedName
+        self.isSignedIn = true
+        self.showAuthSheet = false
+        self.authPromptReason = nil
+        persistLocalCache()
+        return true
     }
 
     func signOut() {

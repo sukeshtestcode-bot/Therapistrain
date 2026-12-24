@@ -46,13 +46,13 @@ export default async function ComfortLogPage({
         {!session ? (
           <div className="rounded-3xl glass-panel p-7 space-y-4">
             <p className="text-sm text-slate-300">
-              Sign in with your phone number to save daily eye comfort &amp; fatigue trends.
+              Sign in with your email and password to save daily eye comfort &amp; fatigue trends.
             </p>
             <Link
               href="/login?next=/comfort"
               className="btn-fluid-primary inline-block rounded-full px-5 py-2.5 text-sm font-semibold text-white"
             >
-              Sign In via Phone OTP &rarr;
+              Sign In &rarr;
             </Link>
           </div>
         ) : (

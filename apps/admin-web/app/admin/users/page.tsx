@@ -28,7 +28,7 @@ export default async function AdminUsersPage({
         <div>
           <h2 className="text-2xl font-bold">Users, RBAC &amp; Entitlements</h2>
           <p className="text-sm text-slate-400">
-            Search Phone OTP accounts, adjust permissions, or grant Pro comps.
+            Search user accounts by email, phone, or name, adjust permissions, or grant Pro comps.
           </p>
         </div>
 
@@ -37,7 +37,7 @@ export default async function AdminUsersPage({
             type="search"
             name="q"
             defaultValue={q}
-            placeholder="Search phone (+1...) or name"
+            placeholder="Search email, phone, or name"
             className="w-64 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder:text-slate-500"
           />
           <button

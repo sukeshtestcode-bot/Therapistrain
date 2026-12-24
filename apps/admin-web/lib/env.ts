@@ -19,6 +19,7 @@ export const DEV_SESSION_COOKIE = 'vw_dev_session';
 export const DEV_PROGRESS_COOKIE = 'vw_dev_progress';
 export const DEV_FAVORITES_COOKIE = 'vw_dev_favorites';
 export const DEV_EMAIL_OTP_COOKIE = 'vw_email_otp_challenge';
+export const DEV_ACCOUNT_VAULT_COOKIE = 'vw_dev_vault';
 
 export type DevSessionPayload = {
   userId: string;

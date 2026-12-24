@@ -220,21 +220,14 @@ struct PhoneAuthSheetView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
 
-    enum AuthChannel: String, CaseIterable, Identifiable {
-        case email = "Email OTP"
-        case phone = "Phone OTP"
-        var id: String { rawValue }
-    }
-
     @State private var isSignUp = false
-    @State private var channel: AuthChannel = .email
     @State private var displayName = ""
     @State private var email = ""
-    @State private var phone = ""
-    @State private var code = ""
-    @State private var codeSent = false
+    @State private var password = ""
+    @State private var optionalPhone = ""
     @State private var loading = false
     @State private var errorMessage: String?
+    @State private var infoMessage: String?
 
     var body: some View {
         NavigationStack {
@@ -251,39 +244,28 @@ struct PhoneAuthSheetView: View {
                         Text("Create Account").tag(true)
                     }
                     .pickerStyle(.segmented)
-
-                    Picker("Method", selection: $channel) {
-                        ForEach(AuthChannel.allCases) { item in
-                            Text(item.rawValue).tag(item)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .onChange(of: channel) { _, _ in
-                        codeSent = false
-                        code = ""
+                    .onChange(of: isSignUp) { _, _ in
                         errorMessage = nil
+                        infoMessage = nil
                     }
 
                     if isSignUp {
                         TextField("Full Name", text: $displayName)
                     }
 
-                    if channel == .email {
-                        TextField("Email Address (you@example.com)", text: $email)
-                            .keyboardType(.emailAddress)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                    } else {
-                        TextField("Phone Number (+1XXXXXXXXXX)", text: $phone)
-                            .keyboardType(.phonePad)
-                    }
+                    TextField("Email Address (you@example.com)", text: $email)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
 
-                    if codeSent {
-                        TextField(
-                            channel == .email ? "6-Digit Email Code" : "6-Digit SMS Code",
-                            text: $code
-                        )
-                        .keyboardType(.numberPad)
+                    SecureField(
+                        isSignUp ? "Password (min 8 characters)" : "Password",
+                        text: $password
+                    )
+
+                    if isSignUp {
+                        TextField("Phone Number (Optional)", text: $optionalPhone)
+                            .keyboardType(.phonePad)
                     }
                 }
 
@@ -293,21 +275,24 @@ struct PhoneAuthSheetView: View {
                     }
                 }
 
+                if let infoMessage {
+                    Section {
+                        Text(infoMessage).font(.caption).foregroundStyle(.mint)
+                    }
+                }
+
                 Section {
                     Button(
                         loading
                             ? "Please wait..."
-                            : (codeSent
-                                ? "Verify & Continue"
-                                : (channel == .email ? "Send Email OTP" : "Send SMS Code"))
+                            : (isSignUp ? "Create Free Account" : "Sign In")
                     ) {
                         Task { await submit() }
                     }
                     .disabled(
                         loading ||
-                        (channel == .email
-                            ? email.trimmingCharacters(in: .whitespaces).isEmpty
-                            : phone.trimmingCharacters(in: .whitespaces).isEmpty)
+                        email.trimmingCharacters(in: .whitespaces).isEmpty ||
+                        password.isEmpty
                     )
                 }
             }
@@ -323,35 +308,37 @@ struct PhoneAuthSheetView: View {
     private func submit() async {
         loading = true
         errorMessage = nil
+        infoMessage = nil
         defer { loading = false }
 
+        let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            if channel == .email {
-                let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !codeSent {
-                    try await appState.sendEmailOTP(email: cleanEmail)
-                    codeSent = true
-                } else {
-                    try await appState.verifyEmailOTP(
-                        email: cleanEmail,
-                        code: code.trimmingCharacters(in: .whitespaces),
-                        name: isSignUp ? displayName : nil
-                    )
+            if isSignUp {
+                guard displayName.trimmingCharacters(in: .whitespaces).count >= 2 else {
+                    errorMessage = "Please enter your name (at least 2 characters)."
+                    return
+                }
+                guard password.count >= 8 else {
+                    errorMessage = "Password must be at least 8 characters."
+                    return
+                }
+                let signedInNow = try await appState.signUpWithEmailPassword(
+                    name: displayName,
+                    email: cleanEmail,
+                    password: password,
+                    optionalPhone: optionalPhone.isEmpty ? nil : optionalPhone
+                )
+                if signedInNow {
                     dismiss()
+                } else {
+                    infoMessage = "Account created! Check \(cleanEmail) to confirm your email, then sign in."
                 }
             } else {
-                let cleanPhone = phone.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !codeSent {
-                    try await appState.sendPhoneOTP(phone: cleanPhone)
-                    codeSent = true
-                } else {
-                    try await appState.verifyPhoneOTP(
-                        phone: cleanPhone,
-                        code: code.trimmingCharacters(in: .whitespaces),
-                        name: isSignUp ? displayName : nil
-                    )
-                    dismiss()
-                }
+                try await appState.signInWithEmailPassword(
+                    email: cleanEmail,
+                    password: password
+                )
+                dismiss()
             }
         } catch {
             errorMessage = error.localizedDescription

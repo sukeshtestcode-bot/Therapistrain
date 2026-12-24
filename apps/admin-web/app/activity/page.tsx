@@ -101,13 +101,13 @@ export default async function ActivityPage() {
               <p className="text-sm text-slate-300">
                 {session
                   ? 'No training sessions logged yet. Complete any visual drill to record your first session and start a streak!'
-                  : 'Sign in with Phone OTP to save your training history, reaction speed trends, and daily streaks.'}
+                  : 'Sign in with your email and password to save your training history, reaction speed trends, and daily streaks.'}
               </p>
               <Link
                 href={session ? '/' : '/login?next=/activity'}
                 className="btn-fluid-primary inline-block rounded-full px-5 py-2.5 text-sm font-semibold text-white"
               >
-                {session ? 'Explore Workouts →' : 'Sign In via Phone OTP →'}
+                {session ? 'Explore Workouts →' : 'Sign In →'}
               </Link>
             </div>
           ) : (

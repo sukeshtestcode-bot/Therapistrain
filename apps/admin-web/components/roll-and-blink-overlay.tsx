@@ -1,9 +1,23 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  playBlinkCue,
+  playRollCue,
+  playSessionCompleteChime,
+  readAudioPrefs,
+  speakCalmVoice,
+  startAmbientMusic,
+  stopAmbientMusic,
+  stopCalmVoice,
+  unlockSoothingAudio,
+  writeAudioPrefs,
+} from '@/lib/soothing-audio';
 
 export const GAMES_PER_ROLL_BLINK_BREAK = 3;
-const TOTAL_BREAK_SECONDS = 18;
+// 6s clockwise roll + 6s counter-clockwise roll + 12s for 5 calm 2.4s blinks
+const TOTAL_BREAK_SECONDS = 24;
+const BLINK_CYCLE_SEC = 2.4;
 
 interface RollAndBlinkOverlayProps {
   open: boolean;
@@ -18,14 +32,51 @@ export default function RollAndBlinkOverlay({
 }: RollAndBlinkOverlayProps) {
   const [stage, setStage] = useState<'prompt' | 'guiding' | 'done'>('prompt');
   const [elapsedMs, setElapsedMs] = useState(0);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [musicEnabled, setMusicEnabled] = useState(true);
 
+  const voiceRef = useRef(voiceEnabled);
+  const musicRef = useRef(musicEnabled);
+  voiceRef.current = voiceEnabled;
+  musicRef.current = musicEnabled;
+
+  // Track which spoken/sound cue was last triggered so each step fires once
+  const lastCueKeyRef = useRef<string>('');
+
+  // Load saved audio preferences whenever the overlay opens
   useEffect(() => {
-    if (!open) {
+    if (open) {
+      const prefs = readAudioPrefs();
+      setVoiceEnabled(prefs.voiceEnabled);
+      setMusicEnabled(prefs.musicEnabled);
+      lastCueKeyRef.current = '';
+    } else {
       setStage('prompt');
       setElapsedMs(0);
+      lastCueKeyRef.current = '';
+      stopCalmVoice();
+      stopAmbientMusic();
     }
   }, [open]);
 
+  // Clean up audio on unmount
+  useEffect(() => {
+    return () => {
+      stopCalmVoice();
+      stopAmbientMusic();
+    };
+  }, []);
+
+  // Sync ambient spa pad with guiding stage & music toggle
+  useEffect(() => {
+    if (open && stage === 'guiding' && musicEnabled) {
+      startAmbientMusic('recovery');
+    } else {
+      stopAmbientMusic();
+    }
+  }, [open, stage, musicEnabled]);
+
+  // Animation loop for the 24-second guided Roll & Blink session
   useEffect(() => {
     if (!open || stage !== 'guiding') return;
     const start = performance.now();
@@ -36,6 +87,12 @@ export default function RollAndBlinkOverlay({
       if (ms >= TOTAL_BREAK_SECONDS * 1000) {
         setElapsedMs(TOTAL_BREAK_SECONDS * 1000);
         setStage('done');
+        if (musicRef.current) {
+          playSessionCompleteChime();
+        }
+        if (voiceRef.current) {
+          speakCalmVoice('Wonderful. Your eyes are refreshed and ready.');
+        }
         return;
       }
       setElapsedMs(ms);
@@ -46,16 +103,92 @@ export default function RollAndBlinkOverlay({
     return () => cancelAnimationFrame(rafId);
   }, [open, stage]);
 
+  // Trigger calm spoken cues & gentle singing-bowl sounds at each step transition
+  useEffect(() => {
+    if (!open || stage !== 'guiding') return;
+
+    const elapsedSec = elapsedMs / 1000;
+    let cueKey = '';
+    let voiceLine = '';
+    let cueKind: 'roll' | 'close' | 'open' = 'roll';
+
+    if (elapsedSec < 6) {
+      cueKey = 'roll-cw';
+      voiceLine = 'Keep your head still, and slowly roll your eyes clockwise.';
+      cueKind = 'roll';
+    } else if (elapsedSec < 12) {
+      cueKey = 'roll-ccw';
+      voiceLine = 'Now gently roll your eyes counter-clockwise.';
+      cueKind = 'roll';
+    } else {
+      const blinkLocal = Math.max(0, elapsedSec - 12);
+      const blinkNum = Math.min(5, Math.floor(blinkLocal / BLINK_CYCLE_SEC) + 1);
+      const blinkPhase = (blinkLocal % BLINK_CYCLE_SEC) / BLINK_CYCLE_SEC;
+      const eyesClosed = blinkPhase < 0.5;
+      cueKey = `blink-${blinkNum}-${eyesClosed ? 'close' : 'open'}`;
+      if (eyesClosed) {
+        voiceLine =
+          blinkNum === 1 ? 'Close your eyes gently.' : 'Close your eyes.';
+        cueKind = 'close';
+      } else {
+        voiceLine =
+          blinkNum === 1 ? 'Open your eyes softly.' : 'Open your eyes.';
+        cueKind = 'open';
+      }
+    }
+
+    if (cueKey && cueKey !== lastCueKeyRef.current) {
+      lastCueKeyRef.current = cueKey;
+      if (musicRef.current) {
+        if (cueKind === 'roll') playRollCue();
+        else playBlinkCue(cueKind);
+      }
+      if (voiceRef.current) {
+        speakCalmVoice(voiceLine, { rate: 0.92 });
+      }
+    }
+  }, [open, stage, elapsedMs]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        stopCalmVoice();
+        stopAmbientMusic();
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
   if (!open) return null;
+
+  function toggleVoice() {
+    unlockSoothingAudio();
+    setVoiceEnabled((prev) => {
+      const next = !prev;
+      if (!next) stopCalmVoice();
+      writeAudioPrefs({ voiceEnabled: next, musicEnabled });
+      return next;
+    });
+  }
+
+  function toggleMusic() {
+    unlockSoothingAudio();
+    setMusicEnabled((prev) => {
+      const next = !prev;
+      if (!next) stopAmbientMusic();
+      writeAudioPrefs({ voiceEnabled, musicEnabled: next });
+      return next;
+    });
+  }
+
+  function handleClose() {
+    stopCalmVoice();
+    stopAmbientMusic();
+    onClose();
+  }
 
   const elapsedSec = elapsedMs / 1000;
   const remainingSec = Math.max(
@@ -67,10 +200,9 @@ export default function RollAndBlinkOverlay({
     (elapsedSec / TOTAL_BREAK_SECONDS) * 100
   );
 
-  // 3 soothing phases: 0-6s clockwise roll, 6-12s counter-clockwise roll, 12-18s 5 full blinks
+  // 3 soothing phases: 0-6s clockwise roll, 6-12s counter-clockwise roll, 12-24s 5 slow full blinks
   const phaseIdx = elapsedSec < 6 ? 0 : elapsedSec < 12 ? 1 : 2;
 
-  // Smooth orbital guide coordinates (cx=80, cy=80, r=52)
   let orbX = 80;
   let orbY = 28;
   if (phaseIdx === 0) {
@@ -83,11 +215,13 @@ export default function RollAndBlinkOverlay({
     orbY = 80 + Math.sin(angle) * 52;
   }
 
-  // Blink cadence in Phase 3 (5 full blinks across 6 seconds -> 1.2s per blink)
   const blinkLocal = Math.max(0, elapsedSec - 12);
-  const blinkNumber = Math.min(5, Math.floor(blinkLocal / 1.2) + 1);
-  const blinkPhase = (blinkLocal % 1.2) / 1.2;
-  const isEyesClosed = phaseIdx === 2 && blinkPhase < 0.45;
+  const blinkNumber = Math.min(
+    5,
+    Math.floor(blinkLocal / BLINK_CYCLE_SEC) + 1
+  );
+  const blinkPhase = (blinkLocal % BLINK_CYCLE_SEC) / BLINK_CYCLE_SEC;
+  const isEyesClosed = phaseIdx === 2 && blinkPhase < 0.5;
 
   const phaseTitle =
     phaseIdx === 0
@@ -102,8 +236,8 @@ export default function RollAndBlinkOverlay({
       : phaseIdx === 1
         ? 'Reverse smoothly — roll your eyes counter-clockwise to relax your eye muscles evenly.'
         : isEyesClosed
-          ? 'Close your eyelids gently and hold for a calm moment...'
-          : 'Open softly and let your eyes feel refreshed.';
+          ? 'Close your eyes gently and hold for a calm moment...'
+          : 'Open your eyes softly and let them feel refreshed.';
 
   return (
     <div
@@ -138,7 +272,7 @@ export default function RollAndBlinkOverlay({
           <button
             type="button"
             aria-label="Close Roll and Blink break"
-            onClick={onClose}
+            onClick={handleClose}
             className="rounded-full border border-white/[0.1] bg-slate-950/70 p-2 text-slate-400 hover:text-white hover:border-white/25 transition"
           >
             <svg
@@ -149,11 +283,39 @@ export default function RollAndBlinkOverlay({
               className="h-4 w-4"
               aria-hidden="true"
             >
-              <path
-                strokeLinecap="round"
-                d="M4 4l8 8M12 4l-8 8"
-              />
+              <path strokeLinecap="round" d="M4 4l8 8M12 4l-8 8" />
             </svg>
+          </button>
+        </div>
+
+        {/* Voice Coach & Soothing Music Controls */}
+        <div className="relative flex flex-wrap items-center gap-2 text-xs">
+          <button
+            type="button"
+            onClick={toggleVoice}
+            aria-pressed={voiceEnabled}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium transition ${
+              voiceEnabled
+                ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200'
+                : 'border-white/[0.1] bg-slate-950/70 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span aria-hidden="true">{voiceEnabled ? '🗣️' : '🔇'}</span>
+            <span>Voice Guide: {voiceEnabled ? 'On' : 'Off'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleMusic}
+            aria-pressed={musicEnabled}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium transition ${
+              musicEnabled
+                ? 'border-teal-400/45 bg-teal-500/15 text-teal-200'
+                : 'border-white/[0.1] bg-slate-950/70 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span aria-hidden="true">{musicEnabled ? '🎵' : '🔕'}</span>
+            <span>Soothing Music: {musicEnabled ? 'On' : 'Off'}</span>
           </button>
         </div>
 
@@ -165,11 +327,11 @@ export default function RollAndBlinkOverlay({
               <strong className="text-emerald-300">
                 {gamesCompleted} drills
               </strong>
-              . Take a quick 18-second break to gently{' '}
-              <strong className="text-white">roll your eyes in slow circles</strong>{' '}
-              and take{' '}
-              <strong className="text-white">5 full, relaxed blinks</strong> for
-              lasting visual comfort and a hydrated tear film.
+              . Take a calm 24-second break with{' '}
+              <strong className="text-white">
+                spoken voice cues &amp; soothing spa audio
+              </strong>{' '}
+              so you can safely close your eyes and follow along effortlessly.
             </p>
 
             <div className="grid grid-cols-3 gap-2.5 text-center">
@@ -198,7 +360,7 @@ export default function RollAndBlinkOverlay({
                 <p className="text-xs font-semibold text-emerald-200">
                   5 Full Blinks
                 </p>
-                <p className="text-[11px] text-slate-400">6 seconds</p>
+                <p className="text-[11px] text-slate-400">Voice guided</p>
               </div>
             </div>
 
@@ -206,16 +368,18 @@ export default function RollAndBlinkOverlay({
               <button
                 type="button"
                 onClick={() => {
+                  unlockSoothingAudio();
+                  lastCueKeyRef.current = '';
                   setElapsedMs(0);
                   setStage('guiding');
                 }}
                 className="btn-fluid-primary flex-1 rounded-full px-6 py-3 text-sm font-semibold text-white"
               >
-                Start 18s Roll &amp; Blink Guide &rarr;
+                Start Guided Roll &amp; Blink &rarr;
               </button>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleClose}
                 className="rounded-full border border-white/[0.12] bg-slate-950/70 px-5 py-3 text-xs font-medium text-slate-300 hover:text-white hover:border-white/25 transition"
               >
                 Skip for Now
@@ -264,12 +428,7 @@ export default function RollAndBlinkOverlay({
                     r="13"
                     fill="rgba(52,211,153,0.25)"
                   />
-                  <circle
-                    cx={orbX}
-                    cy={orbY}
-                    r="7"
-                    fill="#34d399"
-                  />
+                  <circle cx={orbX} cy={orbY} r="7" fill="#34d399" />
                 </svg>
               ) : (
                 <div className="h-40 flex flex-col items-center justify-center gap-3">
@@ -281,7 +440,7 @@ export default function RollAndBlinkOverlay({
                     }`}
                   >
                     <span className="text-xs font-bold uppercase tracking-wider text-white">
-                      {isEyesClosed ? 'Close' : 'Open'}
+                      {isEyesClosed ? 'Close Eyes' : 'Open Eyes'}
                     </span>
                   </div>
                   <span className="text-xs font-mono text-emerald-300">
@@ -310,7 +469,7 @@ export default function RollAndBlinkOverlay({
               <div className="flex justify-end">
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={handleClose}
                   className="text-xs text-slate-400 hover:text-white transition"
                 >
                   Done Early
@@ -327,11 +486,11 @@ export default function RollAndBlinkOverlay({
               ✓
             </div>
             <p className="text-sm text-slate-300 leading-relaxed max-w-md mx-auto">
-              Nice work! Your eyes just got a soothing roll-and-blink reset. We&apos;ll gently remind you again after another {GAMES_PER_ROLL_BLINK_BREAK} drills.
+              Nice work! Your eyes just got a soothing voice-guided roll-and-blink reset. We&apos;ll gently remind you again after another {GAMES_PER_ROLL_BLINK_BREAK} drills.
             </p>
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               className="btn-fluid-primary w-full rounded-full px-6 py-3 text-sm font-semibold text-white"
             >
               Back to Training &rarr;

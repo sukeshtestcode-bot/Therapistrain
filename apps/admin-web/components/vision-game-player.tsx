@@ -19,6 +19,21 @@ import {
   syncFavoritesToServer,
   writeStoredFavorites,
 } from '@/lib/favorites-client';
+import {
+  getStartVoiceCue,
+  getThemeForMode,
+  playBlinkCue,
+  playHitChime,
+  playSessionCompleteChime,
+  playSoftMiss,
+  readAudioPrefs,
+  speakCalmVoice,
+  startAmbientMusic,
+  stopAmbientMusic,
+  stopCalmVoice,
+  unlockSoothingAudio,
+  writeAudioPrefs,
+} from '@/lib/soothing-audio';
 import FavoriteAuthModal from './favorite-auth-modal';
 import { GameEmblem } from './game-emblem';
 import RollAndBlinkOverlay, {
@@ -135,9 +150,19 @@ export default function VisionGamePlayer({
   const [showRollBlinkOverlay, setShowRollBlinkOverlay] =
     useState<boolean>(false);
   const [completedGamesCount, setCompletedGamesCount] = useState<number>(0);
+  const [voiceEnabled, setVoiceEnabled] = useState<boolean>(true);
+  const [musicEnabled, setMusicEnabled] = useState<boolean>(true);
+
+  const voiceEnabledRef = useRef<boolean>(true);
+  const musicEnabledRef = useRef<boolean>(true);
+  voiceEnabledRef.current = voiceEnabled;
+  musicEnabledRef.current = musicEnabled;
 
   useEffect(() => {
     setIsFavorite(isSignedIn ? readStoredFavorites().includes(mode) : false);
+    const prefs = readAudioPrefs();
+    setVoiceEnabled(prefs.voiceEnabled);
+    setMusicEnabled(prefs.musicEnabled);
     try {
       const count = Number(
         window.localStorage.getItem(GAMES_COMPLETED_STORAGE_KEY) ?? '0'
@@ -149,6 +174,44 @@ export default function VisionGamePlayer({
       // ignore storage errors
     }
   }, [isSignedIn, mode]);
+
+  // Clean up voice & soothing ambient audio on unmount
+  useEffect(() => {
+    return () => {
+      stopCalmVoice();
+      stopAmbientMusic();
+    };
+  }, []);
+
+  // Keep soothing ambient music in sync with active play & mute toggle
+  useEffect(() => {
+    if (showRollBlinkOverlay) return;
+    if (phase === 'playing' && musicEnabled) {
+      startAmbientMusic(getThemeForMode(mode));
+    } else {
+      stopAmbientMusic();
+    }
+  }, [phase, mode, musicEnabled, showRollBlinkOverlay]);
+
+  const toggleVoiceCoach = useCallback(() => {
+    unlockSoothingAudio();
+    setVoiceEnabled((prev) => {
+      const next = !prev;
+      if (!next) stopCalmVoice();
+      writeAudioPrefs({ voiceEnabled: next, musicEnabled: musicEnabledRef.current });
+      return next;
+    });
+  }, []);
+
+  const toggleSoothingMusic = useCallback(() => {
+    unlockSoothingAudio();
+    setMusicEnabled((prev) => {
+      const next = !prev;
+      if (!next) stopAmbientMusic();
+      writeAudioPrefs({ voiceEnabled: voiceEnabledRef.current, musicEnabled: next });
+      return next;
+    });
+  }, []);
 
   const toggleDrillFavorite = useCallback(() => {
     if (!isSignedIn) {
@@ -340,11 +403,17 @@ export default function VisionGamePlayer({
     setScore(statsRef.current.score);
     setHits(statsRef.current.hits);
     setAttempts(statsRef.current.attempts);
+    if (musicEnabledRef.current) {
+      playHitChime(statsRef.current.hits);
+    }
   }, []);
 
   const recordMiss = useCallback(() => {
     statsRef.current.attempts += 1;
     setAttempts(statsRef.current.attempts);
+    if (musicEnabledRef.current) {
+      playSoftMiss();
+    }
   }, []);
 
   const spawnTileBoard = useCallback(() => {
@@ -541,12 +610,17 @@ export default function VisionGamePlayer({
 
     setResult(summary);
     setSaving(false);
+    stopAmbientMusic();
+    if (musicEnabledRef.current) {
+      playSessionCompleteChime();
+    }
     if (saved) {
       router.refresh();
     }
 
     // Track completed dynamic drills and trigger the calming Roll & Blink
     // wellness overlay every 3 completed games.
+    let openingBreakOverlay = false;
     if (mode !== 'squeeze_blink' && mode !== 'focus_20_20_20') {
       let nextCount = completedGamesCount + 1;
       try {
@@ -563,7 +637,22 @@ export default function VisionGamePlayer({
       }
       setCompletedGamesCount(nextCount);
       if (nextCount % GAMES_PER_ROLL_BLINK_BREAK === 0) {
+        openingBreakOverlay = true;
         setShowRollBlinkOverlay(true);
+      }
+    }
+
+    if (voiceEnabledRef.current) {
+      if (openingBreakOverlay) {
+        speakCalmVoice(
+          'Great work! Three drills done. Time to pause, roll, and blink.'
+        );
+      } else if (mode === 'focus_20_20_20') {
+        speakCalmVoice('Focus reset complete. Gently return your gaze.');
+      } else if (mode === 'squeeze_blink') {
+        speakCalmVoice('Great blink session. Your eyes are refreshed.');
+      } else {
+        speakCalmVoice('Session complete. Take a calm breath.');
       }
     }
 
@@ -633,6 +722,7 @@ export default function VisionGamePlayer({
   }, [mode, spec.maxDurationSeconds]);
 
   const startDrill = useCallback(() => {
+    unlockSoothingAudio();
     finishedRef.current = false;
     startedAtRef.current = Date.now();
     statsRef.current = {
@@ -654,6 +744,14 @@ export default function VisionGamePlayer({
     setZigTrail([]);
     setResult(null);
     setTimeLeft(Math.min(durationSeconds, spec.maxDurationSeconds));
+
+    if (musicEnabledRef.current) {
+      startAmbientMusic(getThemeForMode(mode));
+    }
+    // Squeeze-Blink speaks its own step-by-step Close/Squeeze/Relax/Open cues
+    if (voiceEnabledRef.current && mode !== 'squeeze_blink') {
+      speakCalmVoice(getStartVoiceCue(mode));
+    }
 
     if (mode === 'teleportation') {
       setTeleTarget({
@@ -860,28 +958,56 @@ export default function VisionGamePlayer({
     }
   }, [phase, mode, motStage, speedMultiplier]);
 
-  // Mode 8: Squeeze-Blink paced cadence (5s cycle)
+  // Mode 8: Squeeze-Blink paced cadence (5s cycle) with eyes-closed/open voice & bowl cues
   useEffect(() => {
     if (phase !== 'playing' || mode !== 'squeeze_blink') return;
     let tickCount = 0;
-    setBlinkStep('close');
+
+    const triggerBlinkCue = (step: 'close' | 'squeeze' | 'relax' | 'open') => {
+      setBlinkStep(step);
+      if (musicEnabledRef.current) {
+        if (step === 'close') playBlinkCue('close');
+        else if (step === 'open') playBlinkCue('open');
+      }
+      if (voiceEnabledRef.current) {
+        if (step === 'close') speakCalmVoice('Close your eyes gently.');
+        else if (step === 'squeeze') speakCalmVoice('Gently squeeze your eyelids.');
+        else if (step === 'relax') speakCalmVoice('Relax your eyelids.');
+        else speakCalmVoice('Open your eyes softly.');
+      }
+    };
+
+    triggerBlinkCue('close');
     const id = window.setInterval(() => {
       tickCount += 1;
       const phaseIdx = tickCount % 5;
       if (phaseIdx === 0) {
         statsRef.current.blinkCount += 1;
         setBlinkCount(statsRef.current.blinkCount);
-        setBlinkStep('close');
-      } else if (phaseIdx === 1 || phaseIdx === 2) {
+        triggerBlinkCue('close');
+      } else if (phaseIdx === 1) {
+        triggerBlinkCue('squeeze');
+      } else if (phaseIdx === 2) {
         setBlinkStep('squeeze');
       } else if (phaseIdx === 3) {
-        setBlinkStep('relax');
+        triggerBlinkCue('relax');
       } else {
-        setBlinkStep('open');
+        triggerBlinkCue('open');
       }
     }, 1000);
     return () => window.clearInterval(id);
   }, [phase, mode]);
+
+  // Mode 9: 20-20-20 Focus Reset gentle midpoint voice cue
+  useEffect(() => {
+    if (phase !== 'playing' || mode !== 'focus_20_20_20') return;
+    const total = Math.min(durationSeconds, spec.maxDurationSeconds);
+    if (total >= 20 && timeLeft === 10 && voiceEnabledRef.current) {
+      speakCalmVoice(
+        'Ten seconds remaining. Keep your eyes soft and shoulders relaxed.'
+      );
+    }
+  }, [phase, mode, timeLeft, durationSeconds, spec.maxDurationSeconds]);
 
   // Pro Mode 2: Dichoptic Orbit Chase animation
   useEffect(() => {
@@ -1224,6 +1350,48 @@ export default function VisionGamePlayer({
             </div>
           </div>
 
+          {/* Soothing Audio & Voice Coach Preferences */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-slate-950/55 px-4 py-3 text-xs">
+            <div className="space-y-0.5">
+              <p className="font-semibold text-slate-200">
+                Soothing Audio &amp; Voice Coach
+              </p>
+              <p className="text-[11px] text-slate-400">
+                {mode === 'squeeze_blink' || mode === 'focus_20_20_20'
+                  ? 'Spoken cues guide you when to close and open your eyes, paired with a calm spa pad.'
+                  : 'Gentle ambient soundscape, soft pentatonic chimes, and calm voice cues.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleVoiceCoach}
+                aria-pressed={voiceEnabled}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium transition ${
+                  voiceEnabled
+                    ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200'
+                    : 'border-white/[0.1] bg-slate-900/70 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <span aria-hidden="true">{voiceEnabled ? '🗣️' : '🔇'}</span>
+                <span>Voice: {voiceEnabled ? 'On' : 'Off'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={toggleSoothingMusic}
+                aria-pressed={musicEnabled}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium transition ${
+                  musicEnabled
+                    ? 'border-teal-400/45 bg-teal-500/15 text-teal-200'
+                    : 'border-white/[0.1] bg-slate-900/70 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <span aria-hidden="true">{musicEnabled ? '🎵' : '🔕'}</span>
+                <span>Music &amp; Sound: {musicEnabled ? 'On' : 'Off'}</span>
+              </button>
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
               type="button"
@@ -1276,13 +1444,45 @@ export default function VisionGamePlayer({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => void finishSession()}
-                className="rounded-full border border-teal-400/40 bg-teal-500/15 px-4 py-1.5 font-semibold text-teal-200 hover:bg-teal-500/25 hover:border-teal-300/60 hover:text-white transition"
-              >
-                Finish &amp; Save Progress
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={toggleVoiceCoach}
+                  aria-pressed={voiceEnabled}
+                  title={voiceEnabled ? 'Mute Voice Coach' : 'Enable Voice Coach'}
+                  className={`rounded-full border px-2.5 py-1.5 text-[11px] font-medium transition ${
+                    voiceEnabled
+                      ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                      : 'border-white/[0.1] bg-slate-950/75 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {voiceEnabled ? '🗣️ Voice' : '🔇 Voice'}
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleSoothingMusic}
+                  aria-pressed={musicEnabled}
+                  title={
+                    musicEnabled
+                      ? 'Mute Soothing Music & Chimes'
+                      : 'Enable Soothing Music & Chimes'
+                  }
+                  className={`rounded-full border px-2.5 py-1.5 text-[11px] font-medium transition ${
+                    musicEnabled
+                      ? 'border-teal-400/40 bg-teal-500/15 text-teal-200'
+                      : 'border-white/[0.1] bg-slate-950/75 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {musicEnabled ? '🎵 Music' : '🔕 Music'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void finishSession()}
+                  className="rounded-full border border-teal-400/40 bg-teal-500/15 px-4 py-1.5 font-semibold text-teal-200 hover:bg-teal-500/25 hover:border-teal-300/60 hover:text-white transition"
+                >
+                  Finish &amp; Save Progress
+                </button>
+              </div>
             </div>
 
             {/* Smooth live progress rail */}

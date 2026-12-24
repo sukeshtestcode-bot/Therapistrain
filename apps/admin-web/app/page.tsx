@@ -1,7 +1,11 @@
 import Link from 'next/link';
 import ConsumerShell from '@/components/consumer-shell';
 import WorkoutTabs from '@/components/workout-tabs';
-import { getConsumerDashboardData, getCurrentSession } from '@/lib/data';
+import {
+  getConsumerDashboardData,
+  getCurrentSession,
+  getUserFavorites,
+} from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +16,10 @@ export default async function HomePage({
 }) {
   const { tab } = await searchParams;
   const session = await getCurrentSession();
-  const dashboard = await getConsumerDashboardData(session?.userId ?? null);
+  const [dashboard, initialFavorites] = await Promise.all([
+    getConsumerDashboardData(session?.userId ?? null),
+    getUserFavorites(session?.userId ?? null),
+  ]);
 
   const goalMinutes = session?.profile.daily_goal_minutes ?? 3;
   const goalSeconds = goalMinutes * 60;
@@ -169,10 +176,11 @@ export default async function HomePage({
           </div>
         </section>
 
-        {/* Four Separate Tabs: Regular Version, Pro Version, Color Blindness & Calm Screen Recovery */}
+        {/* Five Tabs: Regular, Pro, Color Blindness, Calm Screen Recovery & Favorites */}
         <WorkoutTabs
           isPro={Boolean(session?.isPro)}
           isSignedIn={Boolean(session)}
+          initialFavorites={initialFavorites}
           initialTab={
             tab === 'pro'
               ? 'pro'
@@ -180,7 +188,9 @@ export default async function HomePage({
                 ? 'color'
                 : tab === 'recovery'
                   ? 'recovery'
-                  : 'regular'
+                  : tab === 'favorites'
+                    ? 'favorites'
+                    : 'regular'
           }
         />
       </div>

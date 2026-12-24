@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import {
+  DEV_FAVORITES_COOKIE,
   DEV_PROGRESS_COOKIE,
   DEV_SESSION_COOKIE,
   isSupabaseConfigured,
@@ -26,6 +27,7 @@ export async function POST() {
     };
     response.cookies.set(DEV_SESSION_COOKIE, '', clearOpts);
     response.cookies.set(DEV_PROGRESS_COOKIE, '', clearOpts);
+    response.cookies.set(DEV_FAVORITES_COOKIE, '', clearOpts);
   }
 
   return response;

@@ -261,3 +261,44 @@ export function verifyDevProgress(
     return null;
   }
 }
+
+export interface LocalFavoritesSnapshot {
+  u: string;
+  m: string[];
+}
+
+export function signDevFavorites(snapshot: LocalFavoritesSnapshot): string {
+  const body = Buffer.from(JSON.stringify(snapshot), 'utf-8').toString(
+    'base64url'
+  );
+  return `${body}.${sign(body)}`;
+}
+
+export function verifyDevFavorites(
+  raw: string | undefined
+): LocalFavoritesSnapshot | null {
+  if (!raw) return null;
+  const dot = raw.lastIndexOf('.');
+  if (dot <= 0) return null;
+
+  const body = raw.slice(0, dot);
+  const sig = raw.slice(dot + 1);
+  const expected = sign(body);
+
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(body, 'base64url').toString('utf-8')
+    ) as Partial<LocalFavoritesSnapshot>;
+    if (!parsed.u || !Array.isArray(parsed.m)) return null;
+    return {
+      u: String(parsed.u),
+      m: parsed.m.filter((x): x is string => typeof x === 'string').slice(0, 40),
+    };
+  } catch {
+    return null;
+  }
+}

@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import {
+  DEV_FAVORITES_COOKIE,
   DEV_PROGRESS_COOKIE,
   DEV_SESSION_COOKIE,
   isSupabaseConfigured,
@@ -12,6 +13,7 @@ import {
   getConfiguredOwnerPhone,
   ownerProfileIdForPhone,
   toCompactLocalSession,
+  verifyDevFavorites,
   verifyDevProgress,
   verifyDevSession,
   type LocalProgressSnapshot,
@@ -687,6 +689,24 @@ export async function listAuditLogs(limit = 50): Promise<
   }));
 }
 
+export async function getUserFavorites(
+  userId: string | null
+): Promise<string[]> {
+  if (!userId) return [];
+  const cookieStore = await cookies();
+  const fromCookie = verifyDevFavorites(
+    cookieStore.get(DEV_FAVORITES_COOKIE)?.value
+  );
+  if (fromCookie && fromCookie.u === userId) {
+    return fromCookie.m;
+  }
+  if (!isSupabaseConfigured()) {
+    const db = readLocalDb();
+    return db.user_favorites?.[userId] ?? [];
+  }
+  return [];
+}
+
 export async function getConsumerDashboardData(
   userId: string | null,
   sessionLimit = 15
@@ -1031,6 +1051,7 @@ export async function deleteOwnAccountData(userId: string): Promise<void> {
     const cookieStore = await cookies();
     cookieStore.delete(DEV_SESSION_COOKIE);
     cookieStore.delete(DEV_PROGRESS_COOKIE);
+    cookieStore.delete(DEV_FAVORITES_COOKIE);
     return;
   }
 

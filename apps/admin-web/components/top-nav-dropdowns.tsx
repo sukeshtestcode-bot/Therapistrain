@@ -62,6 +62,12 @@ const NAV_TABS: readonly NavTabConfig[] = [
         href: '/?tab=recovery#workout-tabs',
         badge: '2',
       },
+      {
+        label: 'Favorite Games',
+        description: 'Quick-launch your saved favorite vision drills',
+        href: '/?tab=favorites#workout-tabs',
+        badge: '♥',
+      },
     ],
   },
   {

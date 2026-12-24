@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import {
+  DEV_FAVORITES_COOKIE,
   DEV_PROGRESS_COOKIE,
   DEV_SESSION_COOKIE,
   isSupabaseConfigured,
@@ -27,6 +28,7 @@ export async function signOutAction(): Promise<void> {
     const cookieStore = await cookies();
     cookieStore.delete(DEV_SESSION_COOKIE);
     cookieStore.delete(DEV_PROGRESS_COOKIE);
+    cookieStore.delete(DEV_FAVORITES_COOKIE);
   }
   redirect('/login');
 }

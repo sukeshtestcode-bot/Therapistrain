@@ -23,6 +23,7 @@ export interface LocalDbSchema {
   admin_audit_logs: AdminAuditLog[];
   weekly_plans?: Record<string, WeeklyPlan>;
   local_pins?: Record<string, string>;
+  user_favorites?: Record<string, string[]>;
 }
 
 const DB_FILENAME = '.local-dev-db.json';

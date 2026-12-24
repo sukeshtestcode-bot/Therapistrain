@@ -15,13 +15,13 @@ final class StoreKitManager {
 
     var isProUnlocked: Bool { !activeProductIDs.isEmpty }
 
-    private var updatesTask: Task<Void, Never>?
+    @ObservationIgnored private var updatesTask: Task<Void, Never>?
 
     init() {
         updatesTask = listenForTransactions()
     }
 
-    deinit {
+    isolated deinit {
         updatesTask?.cancel()
     }
 

@@ -1,5 +1,8 @@
 import AVFoundation
 import Foundation
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Native iOS soothing audio & calm voice coach for TherapiStrain.
 /// Uses AVAudioEngine for gentle spa pads & pentatonic chimes and

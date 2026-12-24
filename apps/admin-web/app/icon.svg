@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#071a24"/>
+      <stop offset="55%" stop-color="#04111c"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.85"/>
+      <stop offset="50%" stop-color="#14b8a6" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.85"/>
+    </linearGradient>
+    <linearGradient id="eyeStroke" x1="10" y1="21" x2="54" y2="21" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="50%" stop-color="#2dd4bf"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <radialGradient id="iris" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#a7f3d0"/>
+      <stop offset="45%" stop-color="#14b8a6"/>
+      <stop offset="100%" stop-color="#0369a1"/>
+    </radialGradient>
+    <linearGradient id="stem" x1="32" y1="34" x2="32" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bg)" stroke="url(#rim)" stroke-width="2.5"/>
+  <!-- Eye symbol as the dot of the i -->
+  <path d="M11 22 C18 11.5, 46 11.5, 53 22 C46 32.5, 18 32.5, 11 22 Z" fill="#03111c" stroke="url(#eyeStroke)" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="32" cy="22" r="7.2" fill="url(#iris)"/>
+  <circle cx="32" cy="22" r="3.4" fill="#020617"/>
+  <circle cx="34.5" cy="19.6" r="1.7" fill="#ffffff"/>
+  <circle cx="29.8" cy="24.2" r="0.8" fill="#ffffff" fill-opacity="0.75"/>
+  <!-- i stem -->
+  <rect x="27.5" y="36" width="9" height="18" rx="4.5" fill="url(#stem)"/>
+</svg>

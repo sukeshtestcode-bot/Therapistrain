@@ -1,0 +1,322 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html {
+  scroll-behavior: smooth;
+  color-scheme: dark;
+}
+
+body {
+  background-color: #020617;
+  color: #f1f5f9;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+/* Calming ambient aurora backdrop (low contrast, eye-friendly) */
+.aurora-bg {
+  position: relative;
+  isolation: isolate;
+}
+
+.aurora-bg::before,
+.aurora-bg::after {
+  content: "";
+  position: fixed;
+  pointer-events: none;
+  z-index: -1;
+  border-radius: 9999px;
+  filter: blur(120px);
+  opacity: 0.22;
+  will-change: transform;
+}
+
+.aurora-bg::before {
+  width: 42rem;
+  height: 42rem;
+  top: -14rem;
+  left: -10rem;
+  background: radial-gradient(circle, rgba(20, 184, 166, 0.55) 0%, rgba(16, 185, 129, 0.12) 55%, transparent 75%);
+  animation: auroraDriftA 22s ease-in-out infinite alternate;
+}
+
+.aurora-bg::after {
+  width: 38rem;
+  height: 38rem;
+  bottom: -12rem;
+  right: -8rem;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.45) 0%, rgba(99, 102, 241, 0.12) 55%, transparent 75%);
+  animation: auroraDriftB 26s ease-in-out infinite alternate;
+}
+
+/* Frosted glass surface tokens */
+.glass-panel {
+  background: linear-gradient(
+    180deg,
+    rgba(15, 23, 42, 0.72) 0%,
+    rgba(15, 23, 42, 0.52) 100%
+  );
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 20px 50px -24px rgba(0, 0, 0, 0.75);
+}
+
+.glass-card {
+  background: linear-gradient(
+    180deg,
+    rgba(15, 23, 42, 0.68) 0%,
+    rgba(9, 14, 28, 0.68) 100%
+  );
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 12px 32px -18px rgba(0, 0, 0, 0.65);
+  transition:
+    transform 320ms var(--ease-fluid),
+    border-color 280ms var(--ease-fluid),
+    box-shadow 320ms var(--ease-fluid),
+    background-color 280ms var(--ease-fluid);
+}
+
+.glass-card-interactive:hover {
+  transform: translateY(-4px);
+  border-color: rgba(45, 212, 191, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 22px 45px -20px rgba(20, 184, 166, 0.28);
+}
+
+.glass-card-interactive:active {
+  transform: translateY(-1px) scale(0.99);
+}
+
+/* Primary fluid CTA button */
+.btn-fluid-primary {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #10b981 0%, #14b8a6 52%, #0ea5e9 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 10px 28px -10px rgba(20, 184, 166, 0.65);
+  transition:
+    transform 240ms var(--ease-fluid),
+    box-shadow 260ms var(--ease-fluid),
+    filter 240ms var(--ease-fluid);
+}
+
+.btn-fluid-primary:hover {
+  transform: translateY(-1.5px);
+  filter: brightness(1.07);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 16px 36px -10px rgba(20, 184, 166, 0.8);
+}
+
+.btn-fluid-primary:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* Fluid entrance & micro-motion keyframes */
+@keyframes auroraDriftA {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(6rem, 4rem, 0) scale(1.12);
+  }
+}
+
+@keyframes auroraDriftB {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(-5rem, -4rem, 0) scale(1.1);
+  }
+}
+
+@keyframes fadeUpIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes rippleExpand {
+  0% {
+    transform: translate(-50%, -50%) scale(0.45);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.4);
+    opacity: 0;
+  }
+}
+
+@keyframes floatScore {
+  0% {
+    transform: translate(-50%, -50%) translateY(0) scale(0.92);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) translateY(-34px) scale(1.05);
+    opacity: 0;
+  }
+}
+
+@keyframes gentlePulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 22px rgba(20, 184, 166, 0.45), inset 0 0 12px rgba(110, 231, 183, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 36px rgba(45, 212, 191, 0.78), inset 0 0 18px rgba(110, 231, 183, 0.35);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUpIn 560ms var(--ease-fluid) both;
+}
+
+.animate-ripple {
+  animation: rippleExpand 520ms var(--ease-fluid) forwards;
+}
+
+.animate-float-score {
+  animation: floatScore 700ms var(--ease-fluid) forwards;
+}
+
+.animate-target-glow {
+  animation: gentlePulseGlow 2s ease-in-out infinite;
+}
+
+/* Living TherapiStrain logo eye choreography: up/down float, smooth roll & natural blink */
+@keyframes logoEyeFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  30% {
+    transform: translate3d(0, -2.2px, 0);
+  }
+  68% {
+    transform: translate3d(0, 1.2px, 0);
+  }
+}
+
+@keyframes logoEyeBlink {
+  0%, 76%, 91%, 100% {
+    transform: scaleY(1);
+  }
+  81% {
+    transform: scaleY(0.06);
+  }
+  84% {
+    transform: scaleY(0.06);
+  }
+  89% {
+    transform: scaleY(1.04);
+  }
+}
+
+@keyframes logoWordEyeRoll {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0);
+  }
+  10% {
+    transform: translate3d(0px, -2.4px, 0);
+  }
+  22% {
+    transform: translate3d(0px, 2.4px, 0);
+  }
+  34% {
+    transform: translate3d(-4.2px, 0.4px, 0);
+  }
+  45% {
+    transform: translate3d(-2.6px, -2.2px, 0);
+  }
+  56% {
+    transform: translate3d(0.6px, -2.5px, 0);
+  }
+  67% {
+    transform: translate3d(4.2px, -0.5px, 0);
+  }
+  78% {
+    transform: translate3d(2.6px, 2.2px, 0);
+  }
+  89% {
+    transform: translate3d(-2.4px, 1.8px, 0);
+  }
+}
+
+.logo-eye-float {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: logoEyeFloat 4.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.logo-eye-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: logoEyeBlink 5.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+.logo-word-eye-roll {
+  animation: logoWordEyeRoll 8.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Custom sleek dark range slider for Comfort Log */
+input[type='range'].fluid-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 8px;
+  border-radius: 9999px;
+  background: rgba(30, 41, 59, 0.9);
+  outline: none;
+}
+
+input[type='range'].fluid-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #6ee7b7, #14b8a6);
+  border: 2px solid #020617;
+  box-shadow: 0 0 14px rgba(45, 212, 191, 0.65);
+  cursor: pointer;
+  transition: transform 180ms var(--ease-fluid);
+}
+
+input[type='range'].fluid-range::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-bg::before,
+  .aurora-bg::after,
+  .animate-fade-up,
+  .animate-target-glow,
+  .logo-eye-float,
+  .logo-eye-blink,
+  .logo-word-eye-roll {
+    animation: none !important;
+  }
+}

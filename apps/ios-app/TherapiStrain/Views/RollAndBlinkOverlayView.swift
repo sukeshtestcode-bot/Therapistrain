@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Native 24-second voice-guided Roll & Blink wellness break overlay
-/// triggered automatically every 3 completed dynamic drills.
+/// with razor-sharp Retina vector track & smooth eyelid animation.
 struct RollAndBlinkOverlayView: View {
     let gamesCompleted: Int
     let onDismiss: () -> Void
@@ -26,7 +26,8 @@ struct RollAndBlinkOverlayView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("EYE YOGA BREAK · \(gamesCompleted) DRILLS")
                             .font(.caption2.bold())
-                            .foregroundStyle(.teal)
+                            .tracking(1.1)
+                            .foregroundStyle(TSTheme.emerald)
                         Text(stage == .done ? "Eyes Refreshed!" : "Pause, Roll & Blink :)")
                             .font(.title2.bold())
                             .foregroundStyle(.white)
@@ -54,8 +55,8 @@ struct RollAndBlinkOverlayView: View {
                         .font(.caption.bold())
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
-                        .background(voiceEnabled ? Color.mint.opacity(0.18) : Color.white.opacity(0.08))
-                        .foregroundStyle(voiceEnabled ? .mint : .secondary)
+                        .background(voiceEnabled ? TSTheme.emerald.opacity(0.18) : Color.white.opacity(0.08))
+                        .foregroundStyle(voiceEnabled ? TSTheme.emerald : .secondary)
                         .clipShape(Capsule())
                     }
 
@@ -73,8 +74,8 @@ struct RollAndBlinkOverlayView: View {
                         .font(.caption.bold())
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
-                        .background(musicEnabled ? Color.teal.opacity(0.18) : Color.white.opacity(0.08))
-                        .foregroundStyle(musicEnabled ? .teal : .secondary)
+                        .background(musicEnabled ? TSTheme.teal.opacity(0.18) : Color.white.opacity(0.08))
+                        .foregroundStyle(musicEnabled ? TSTheme.teal : .secondary)
                         .clipShape(Capsule())
                     }
                     Spacer()
@@ -99,7 +100,7 @@ struct RollAndBlinkOverlayView: View {
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
-                            .background(LinearGradient(colors: [.mint, .teal], startPoint: .leading, endPoint: .trailing))
+                            .background(TSTheme.primaryGradient)
                             .foregroundStyle(.black)
                             .clipShape(Capsule())
                     }
@@ -112,8 +113,8 @@ struct RollAndBlinkOverlayView: View {
                 } else {
                     VStack(spacing: 14) {
                         Image(systemName: "checkmark.seal.fill")
-                            .font(.system(size: 52))
-                            .foregroundStyle(.mint)
+                            .font(.system(size: 54))
+                            .foregroundStyle(TSTheme.emerald)
                         Text("Nice work! Your eyes just had a calming roll-and-blink reset.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
@@ -125,7 +126,7 @@ struct RollAndBlinkOverlayView: View {
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 14)
-                                .background(Color.teal)
+                                .background(TSTheme.primaryGradient)
                                 .foregroundStyle(.black)
                                 .clipShape(Capsule())
                         }
@@ -133,9 +134,7 @@ struct RollAndBlinkOverlayView: View {
                 }
             }
             .padding(24)
-            .background(Color(red: 0.06, green: 0.10, blue: 0.16))
-            .overlay(RoundedRectangle(cornerRadius: 28).stroke(Color.teal.opacity(0.35), lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: 28))
+            .tsGlassCard(cornerRadius: 28, accent: TSTheme.teal)
             .padding(20)
         }
         .onDisappear {
@@ -153,34 +152,61 @@ struct RollAndBlinkOverlayView: View {
 
         VStack(spacing: 16) {
             ZStack {
+                // Crisp outer Retina guide ring
                 Circle()
-                    .stroke(Color.teal.opacity(0.28), style: StrokeStyle(lineWidth: 3, dash: [6, 6]))
+                    .stroke(Color.white.opacity(0.08), lineWidth: 2)
+                    .frame(width: 152, height: 152)
+
+                Circle()
+                    .stroke(
+                        TSTheme.teal.opacity(0.4),
+                        style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [6, 8])
+                    )
                     .frame(width: 140, height: 140)
 
                 if phaseIdx < 2 {
                     let angle = phaseIdx == 0
                         ? (-Double.pi / 2 + (elapsedSec / 6.0) * Double.pi * 2)
                         : (-Double.pi / 2 - ((elapsedSec - 6.0) / 6.0) * Double.pi * 2)
+
+                    VectorEyeSymbol(
+                        pupilOffset: CGSize(width: cos(angle) * 10, height: sin(angle) * 6),
+                        openness: 1.0,
+                        width: 72,
+                        height: 42
+                    )
+
+                    // Crisp glowing orbital guide dot
                     Circle()
-                        .fill(Color.mint)
-                        .frame(width: 18, height: 18)
-                        .shadow(color: .mint, radius: 10)
+                        .fill(
+                            RadialGradient(
+                                colors: [.white, TSTheme.emerald, TSTheme.teal],
+                                center: .center,
+                                startRadius: 1,
+                                endRadius: 11
+                            )
+                        )
+                        .frame(width: 20, height: 20)
+                        .overlay(Circle().stroke(.white, lineWidth: 1.5))
+                        .shadow(color: TSTheme.emerald.opacity(0.75), radius: 8)
                         .offset(x: cos(angle) * 70, y: sin(angle) * 70)
-                    Image(systemName: phaseIdx == 0 ? "arrow.clockwise" : "arrow.counterclockwise")
-                        .font(.title2)
-                        .foregroundStyle(.white.opacity(0.8))
                 } else {
-                    Circle()
-                        .fill(isClosed ? Color.teal.opacity(0.35) : Color.mint.opacity(0.18))
-                        .overlay(Circle().stroke(isClosed ? Color.teal : Color.mint, lineWidth: 2))
-                        .frame(width: isClosed ? 82 : 112, height: isClosed ? 82 : 112)
+                    VStack(spacing: 12) {
+                        VectorEyeSymbol(
+                            pupilOffset: .zero,
+                            openness: isClosed ? 0.07 : 1.0,
+                            width: 86,
+                            height: 50
+                        )
                         .animation(.easeInOut(duration: 0.35), value: isClosed)
-                    Text(isClosed ? "Close Eyes" : "Open Eyes")
-                        .font(.caption.bold())
-                        .foregroundStyle(.white)
+
+                        Text(isClosed ? "Close Eyes Gently" : "Open Eyes Softly")
+                            .font(.caption.bold())
+                            .foregroundStyle(isClosed ? TSTheme.teal : TSTheme.emerald)
+                    }
                 }
             }
-            .frame(height: 160)
+            .frame(height: 166)
 
             Text(
                 phaseIdx == 0
@@ -190,10 +216,10 @@ struct RollAndBlinkOverlayView: View {
                         : "Step 3/3 · Slow Full Blink (\(blinkNum)/5)"
             )
             .font(.subheadline.bold())
-            .foregroundStyle(.teal)
+            .foregroundStyle(TSTheme.emerald)
 
             ProgressView(value: min(1, elapsedSec / totalSeconds))
-                .tint(.mint)
+                .tint(TSTheme.emerald)
 
             Button("Done Early") { stopAndDismiss() }
                 .font(.footnote)
@@ -213,7 +239,7 @@ struct RollAndBlinkOverlayView: View {
                 }
                 elapsedSec = sec
                 triggerVoiceCue(at: sec)
-                try? await Task.sleep(for: .milliseconds(50))
+                try? await Task.sleep(for: .milliseconds(33))
             }
         }
     }
@@ -258,13 +284,13 @@ struct RollAndBlinkOverlayView: View {
 
     private func stepChip(icon: String, title: String, sub: String) -> some View {
         VStack(spacing: 4) {
-            Image(systemName: icon).foregroundStyle(.mint)
+            Image(systemName: icon).foregroundStyle(TSTheme.emerald)
             Text(title).font(.caption2.bold()).foregroundStyle(.white)
             Text(sub).font(.caption2).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
-        .background(Color.white.opacity(0.05))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .background(Color.white.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }

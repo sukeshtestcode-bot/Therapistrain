@@ -18,10 +18,12 @@ export function isSupabaseConfigured(): boolean {
 export const DEV_SESSION_COOKIE = 'vw_dev_session';
 export const DEV_PROGRESS_COOKIE = 'vw_dev_progress';
 export const DEV_FAVORITES_COOKIE = 'vw_dev_favorites';
+export const DEV_EMAIL_OTP_COOKIE = 'vw_email_otp_challenge';
 
 export type DevSessionPayload = {
   userId: string;
   phone: string;
+  email?: string;
   role: string;
   isBanned: boolean;
   displayName?: string;
@@ -65,6 +67,7 @@ export function decodeDevSession(raw: string | undefined): DevSessionPayload | n
     return {
       userId: String(parsed.userId),
       phone: String(parsed.phone ?? ''),
+      email: parsed.email ? String(parsed.email) : undefined,
       role: String(parsed.role),
       isBanned: Boolean(parsed.isBanned),
       displayName: parsed.displayName ? String(parsed.displayName) : undefined,

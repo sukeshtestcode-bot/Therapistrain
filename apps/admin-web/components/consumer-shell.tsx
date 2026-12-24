@@ -28,7 +28,10 @@ export default async function ConsumerShell({
   ] as const;
 
   const displayName =
-    session?.profile.display_name || session?.profile.phone_number || '';
+    session?.profile.display_name ||
+    session?.profile.email ||
+    session?.profile.phone_number ||
+    '';
   const initials = displayName
     .split(/\s+/)
     .filter(Boolean)

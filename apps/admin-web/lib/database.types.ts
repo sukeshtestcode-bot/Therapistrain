@@ -66,6 +66,7 @@ export type TicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
 export interface Profile {
   id: string;
   phone_number: string | null;
+  email?: string | null;
   display_name: string | null;
   role: AppRole;
   is_banned: boolean;

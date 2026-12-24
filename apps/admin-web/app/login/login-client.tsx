@@ -20,10 +20,12 @@ export default function LoginClient({
   initialMode = 'signin',
 }: LoginClientProps) {
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>(initialMode);
+  const [channel, setChannel] = useState<'email' | 'phone'>('email');
   const [displayName, setDisplayName] = useState('');
+  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
-  const [step, setStep] = useState<'phone' | 'otp'>('phone');
+  const [step, setStep] = useState<'contact' | 'otp'>('contact');
   const [acceptedWellness, setAcceptedWellness] = useState(true);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(
@@ -35,13 +37,195 @@ export default function LoginClient({
 
   function switchMode(next: 'signin' | 'signup') {
     setAuthMode(next);
-    setStep('phone');
+    setStep('contact');
     setOtp('');
     setMessage(null);
     setIsError(false);
   }
 
-  async function handleSendOtp(e: FormEvent) {
+  function switchChannel(next: 'email' | 'phone') {
+    setChannel(next);
+    setStep('contact');
+    setOtp('');
+    setMessage(null);
+    setIsError(false);
+  }
+
+  function resolveRedirectTarget(role?: string): string {
+    const isSafeNext =
+      Boolean(nextPath) &&
+      nextPath!.startsWith('/') &&
+      !nextPath!.startsWith('//') &&
+      !nextPath!.startsWith('/login') &&
+      !(nextPath!.startsWith('/admin') && role !== 'super_admin');
+    if (isSafeNext) return nextPath!;
+    return role === 'super_admin' ? '/admin/users' : '/';
+  }
+
+  // -------------------------------------------------------------------------
+  // EMAIL OTP FLOW (Sign In & Create Account)
+  // -------------------------------------------------------------------------
+  async function handleSendEmailOtp(e: FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setMessage(null);
+    setIsError(false);
+
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizedEmail)) {
+      setLoading(false);
+      setIsError(true);
+      setMessage('Please enter a valid email address (e.g. you@example.com).');
+      return;
+    }
+
+    if (authMode === 'signup') {
+      if (!displayName.trim() || displayName.trim().length < 2) {
+        setLoading(false);
+        setIsError(true);
+        setMessage('Please enter your name (at least 2 characters).');
+        return;
+      }
+      if (!acceptedWellness) {
+        setLoading(false);
+        setIsError(true);
+        setMessage('Please acknowledge the general wellness notice to continue.');
+        return;
+      }
+    }
+
+    setEmail(normalizedEmail);
+
+    try {
+      if (!supabaseConfigured) {
+        const res = await fetch('/api/dev-auth/send-email-otp', {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: normalizedEmail,
+            displayName: authMode === 'signup' ? displayName.trim() : undefined,
+          }),
+        });
+        const data = (await res.json()) as { error?: string; message?: string };
+        setLoading(false);
+        if (!res.ok) {
+          setIsError(true);
+          setMessage(data.error ?? 'Unable to send email verification code.');
+          return;
+        }
+        setStep('otp');
+        setOtp('');
+        setMessage(
+          data.message ??
+            `We sent a 6-digit verification code to ${normalizedEmail}.`
+        );
+        return;
+      }
+
+      const supabase = createClient();
+      const { error } = await supabase.auth.signInWithOtp({
+        email: normalizedEmail,
+        options: {
+          shouldCreateUser: true,
+          data:
+            authMode === 'signup' && displayName.trim()
+              ? { display_name: displayName.trim() }
+              : undefined,
+        },
+      });
+
+      setLoading(false);
+      if (error) {
+        setIsError(true);
+        setMessage(error.message);
+        return;
+      }
+      setStep('otp');
+      setOtp('');
+      setMessage(
+        `Verification code sent to ${normalizedEmail}. Enter the 6-digit code from your email below.`
+      );
+    } catch {
+      setLoading(false);
+      setIsError(true);
+      setMessage(
+        'Unable to reach the authentication server. Please refresh and try again.'
+      );
+    }
+  }
+
+  async function handleVerifyEmailOtp(e: FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setMessage(null);
+    setIsError(false);
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const cleanOtp = normalizeOtpCode(otp);
+
+    if (cleanOtp.length !== 6) {
+      setLoading(false);
+      setIsError(true);
+      setMessage('Enter the 6-digit verification code from your email.');
+      return;
+    }
+
+    try {
+      if (!supabaseConfigured) {
+        const res = await fetch('/api/dev-auth/verify-email-otp', {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: normalizedEmail,
+            token: cleanOtp,
+            displayName: authMode === 'signup' ? displayName.trim() : undefined,
+          }),
+        });
+        const data = (await res.json()) as { error?: string; role?: string };
+        if (!res.ok) {
+          setLoading(false);
+          setIsError(true);
+          setMessage(data.error ?? 'Verification failed.');
+          return;
+        }
+
+        const target = resolveRedirectTarget(data.role);
+        setMessage('Signed in! Opening TherapiStrain...');
+        window.location.replace(target);
+        return;
+      }
+
+      const supabase = createClient();
+      const { error } = await supabase.auth.verifyOtp({
+        email: normalizedEmail,
+        token: cleanOtp,
+        type: 'email',
+      });
+
+      if (error) {
+        setLoading(false);
+        setIsError(true);
+        setMessage(error.message);
+        return;
+      }
+
+      setMessage('Signed in! Opening TherapiStrain...');
+      window.location.replace(resolveRedirectTarget());
+    } catch {
+      setLoading(false);
+      setIsError(true);
+      setMessage('Unable to verify code right now. Please refresh and try again.');
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // PHONE OTP FLOW (Sign In & Create Account)
+  // -------------------------------------------------------------------------
+  async function handleSendPhoneOtp(e: FormEvent) {
     e.preventDefault();
     setLoading(true);
     setMessage(null);
@@ -110,7 +294,7 @@ export default function LoginClient({
     }
   }
 
-  async function handleVerifyOtp(e: FormEvent) {
+  async function handleVerifyPhoneOtp(e: FormEvent) {
     e.preventDefault();
     setLoading(true);
     setMessage(null);
@@ -139,17 +323,7 @@ export default function LoginClient({
           return;
         }
 
-        const isSafeNext =
-          Boolean(nextPath) &&
-          nextPath!.startsWith('/') &&
-          !nextPath!.startsWith('//') &&
-          !nextPath!.startsWith('/login') &&
-          !(nextPath!.startsWith('/admin') && data.role !== 'super_admin');
-        const target = isSafeNext
-          ? nextPath!
-          : data.role === 'super_admin'
-            ? '/admin/users'
-            : '/';
+        const target = resolveRedirectTarget(data.role);
         setMessage('Signed in! Opening TherapiStrain...');
         window.location.replace(target);
         return;
@@ -169,15 +343,8 @@ export default function LoginClient({
         return;
       }
 
-      const safeNext =
-        nextPath &&
-        nextPath.startsWith('/') &&
-        !nextPath.startsWith('//') &&
-        !nextPath.startsWith('/login')
-          ? nextPath
-          : '/';
       setMessage('Signed in! Opening TherapiStrain...');
-      window.location.replace(safeNext);
+      window.location.replace(resolveRedirectTarget());
     } catch {
       setLoading(false);
       setIsError(true);
@@ -185,7 +352,7 @@ export default function LoginClient({
     }
   }
 
-  async function handleLocalSignUp(e: FormEvent) {
+  async function handleLocalPhoneSignUp(e: FormEvent) {
     e.preventDefault();
     setLoading(true);
     setMessage(null);
@@ -243,14 +410,7 @@ export default function LoginClient({
         return;
       }
 
-      const target =
-        nextPath &&
-        nextPath.startsWith('/') &&
-        !nextPath.startsWith('//') &&
-        !nextPath.startsWith('/login') &&
-        !nextPath.startsWith('/admin')
-          ? nextPath
-          : '/';
+      const target = resolveRedirectTarget('free_user');
       setMessage('Account created! Opening TherapiStrain...');
       window.location.replace(target);
     } catch {
@@ -263,7 +423,7 @@ export default function LoginClient({
   return (
     <div className="aurora-bg min-h-screen flex items-center justify-center p-6 bg-slate-950">
       <div className="animate-fade-up w-full max-w-md space-y-4">
-        <div className="rounded-3xl glass-panel p-7 space-y-6">
+        <div className="rounded-3xl glass-panel p-7 space-y-5">
           <div className="space-y-4">
             <TherapiStrainLogo size="lg" animateEye />
 
@@ -301,6 +461,40 @@ export default function LoginClient({
               </button>
             </div>
 
+            {/* Email OTP / Phone Number Method Switch */}
+            <div
+              role="tablist"
+              aria-label="Verification method"
+              className="grid grid-cols-2 gap-2 text-xs"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={channel === 'email'}
+                onClick={() => switchChannel('email')}
+                className={`rounded-xl border py-2 px-3 font-medium transition-all ${
+                  channel === 'email'
+                    ? 'border-teal-400/50 bg-teal-500/15 text-teal-100'
+                    : 'border-white/[0.08] bg-slate-950/60 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Email OTP
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={channel === 'phone'}
+                onClick={() => switchChannel('phone')}
+                className={`rounded-xl border py-2 px-3 font-medium transition-all ${
+                  channel === 'phone'
+                    ? 'border-teal-400/50 bg-teal-500/15 text-teal-100'
+                    : 'border-white/[0.08] bg-slate-950/60 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Phone Number
+              </button>
+            </div>
+
             <div>
               <h1 className="text-lg font-bold text-white">
                 {authMode === 'signin'
@@ -308,20 +502,140 @@ export default function LoginClient({
                   : 'Create Your Free Account'}
               </h1>
               <p className="text-xs text-slate-400 mt-1">
-                {authMode === 'signin'
-                  ? 'Enter your registered phone number to sign in.'
-                  : 'Unlock all 12 regular dynamic games, Color Blindness drills, Calm Screen Recovery, Weekly Plans, and streak tracking.'}
+                {channel === 'email'
+                  ? authMode === 'signin'
+                    ? 'Enter your email address to receive a 6-digit sign-in code.'
+                    : 'Enter your name and email to receive a 6-digit verification code and unlock all free drills.'
+                  : authMode === 'signin'
+                    ? 'Enter your registered phone number to sign in.'
+                    : 'Unlock all 12 regular dynamic games, Color Blindness drills, Calm Screen Recovery, Favorites, Weekly Plans, and streak tracking.'}
               </p>
             </div>
           </div>
 
           {/* =============================================================== */}
-          {/* SIGN IN FLOW                                                    */}
+          {/* EMAIL OTP FLOW (Both Sign In & Create Account)                  */}
           {/* =============================================================== */}
-          {authMode === 'signin' && (
+          {channel === 'email' && (
             <>
-              {step === 'phone' ? (
-                <form onSubmit={handleSendOtp} className="space-y-4">
+              {step === 'contact' ? (
+                <form onSubmit={handleSendEmailOtp} className="space-y-4">
+                  {authMode === 'signup' && (
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1.5">
+                        Full Name
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        autoComplete="name"
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        placeholder="Your name"
+                        className="w-full rounded-xl border border-white/[0.1] bg-slate-950/80 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-600 focus:border-teal-400 focus:outline-none transition"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1.5">
+                      Email Address
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="w-full rounded-xl border border-white/[0.1] bg-slate-950/80 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-600 focus:border-teal-400 focus:outline-none transition"
+                    />
+                  </div>
+
+                  {authMode === 'signup' && (
+                    <label className="flex items-start gap-2.5 text-[11px] text-slate-400 cursor-pointer leading-relaxed">
+                      <input
+                        type="checkbox"
+                        checked={acceptedWellness}
+                        onChange={(e) => setAcceptedWellness(e.target.checked)}
+                        className="mt-0.5 accent-teal-400 h-4 w-4 shrink-0"
+                      />
+                      <span>
+                        I understand TherapiStrain is a general wellness &amp; eye-ergonomics tool and not a medical device.
+                      </span>
+                    </label>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="btn-fluid-primary w-full rounded-full py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    {loading ? 'Sending Email Code...' : 'Send Email OTP'}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleVerifyEmailOtp} className="space-y-4">
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1.5">
+                      6-Digit Email Code sent to{' '}
+                      <span className="font-mono text-slate-200">{email}</span>
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      required
+                      value={otp}
+                      onChange={(e) => setOtp(normalizeOtpCode(e.target.value))}
+                      placeholder="6-digit code"
+                      className="w-full rounded-xl border border-white/[0.1] bg-slate-950/80 px-3.5 py-2.5 text-sm text-white font-mono tracking-widest placeholder:text-slate-600 focus:border-teal-400 focus:outline-none transition"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="btn-fluid-primary w-full rounded-full py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    {loading
+                      ? 'Verifying...'
+                      : authMode === 'signup'
+                        ? 'Verify & Create Account'
+                        : 'Verify & Sign In'}
+                  </button>
+                  <div className="flex items-center justify-between text-xs text-slate-400">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStep('contact');
+                        setOtp('');
+                        setMessage(null);
+                      }}
+                      className="hover:text-slate-200 transition"
+                    >
+                      Use a different email
+                    </button>
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={(e) => void handleSendEmailOtp(e)}
+                      className="text-teal-300 hover:text-emerald-300 transition disabled:opacity-50"
+                    >
+                      Resend code
+                    </button>
+                  </div>
+                </form>
+              )}
+            </>
+          )}
+
+          {/* =============================================================== */}
+          {/* PHONE SIGN IN FLOW                                              */}
+          {/* =============================================================== */}
+          {channel === 'phone' && authMode === 'signin' && (
+            <>
+              {step === 'contact' ? (
+                <form onSubmit={handleSendPhoneOtp} className="space-y-4">
                   <div>
                     <label className="block text-xs text-slate-400 mb-1.5">
                       Phone Number
@@ -345,7 +659,7 @@ export default function LoginClient({
                   </button>
                 </form>
               ) : (
-                <form onSubmit={handleVerifyOtp} className="space-y-4">
+                <form onSubmit={handleVerifyPhoneOtp} className="space-y-4">
                   <div>
                     <label className="block text-xs text-slate-400 mb-1.5">
                       6-Digit Verification Code for{' '}
@@ -372,7 +686,7 @@ export default function LoginClient({
                   <button
                     type="button"
                     onClick={() => {
-                      setStep('phone');
+                      setStep('contact');
                       setOtp('');
                       setMessage(null);
                     }}
@@ -386,12 +700,12 @@ export default function LoginClient({
           )}
 
           {/* =============================================================== */}
-          {/* CREATE ACCOUNT (SIGN UP) FLOW                                   */}
+          {/* PHONE CREATE ACCOUNT (SIGN UP) FLOW                             */}
           {/* =============================================================== */}
-          {authMode === 'signup' && (
+          {channel === 'phone' && authMode === 'signup' && (
             <>
               {!supabaseConfigured ? (
-                <form onSubmit={handleLocalSignUp} className="space-y-4">
+                <form onSubmit={handleLocalPhoneSignUp} className="space-y-4">
                   <div>
                     <label className="block text-xs text-slate-400 mb-1.5">
                       Full Name
@@ -460,8 +774,8 @@ export default function LoginClient({
                     {loading ? 'Creating Account...' : 'Create Free Account'}
                   </button>
                 </form>
-              ) : step === 'phone' ? (
-                <form onSubmit={handleSendOtp} className="space-y-4">
+              ) : step === 'contact' ? (
+                <form onSubmit={handleSendPhoneOtp} className="space-y-4">
                   <div>
                     <label className="block text-xs text-slate-400 mb-1.5">
                       Full Name
@@ -499,7 +813,7 @@ export default function LoginClient({
                   </button>
                 </form>
               ) : (
-                <form onSubmit={handleVerifyOtp} className="space-y-4">
+                <form onSubmit={handleVerifyPhoneOtp} className="space-y-4">
                   <div>
                     <label className="block text-xs text-slate-400 mb-1.5">
                       6-Digit SMS Code for{' '}

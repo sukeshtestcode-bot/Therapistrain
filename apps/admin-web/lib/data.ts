@@ -11,7 +11,9 @@ import {
 import {
   fromCompactLocalSession,
   getConfiguredOwnerPhone,
+  normalizeEmail,
   ownerProfileIdForPhone,
+  profileIdForEmail,
   toCompactLocalSession,
   verifyDevFavorites,
   verifyDevProgress,
@@ -58,10 +60,14 @@ export async function getCurrentSession(): Promise<CurrentSession | null> {
 
     const db = readLocalDb();
     const decodedPhone = normalizePhoneE164(decoded.phone);
+    const decodedEmail = decoded.email ? normalizeEmail(decoded.email) : '';
     let profile =
       db.profiles.find((p) => p.id === decoded.userId) ??
       (decodedPhone
         ? db.profiles.find((p) => p.phone_number === decodedPhone)
+        : undefined) ??
+      (decodedEmail
+        ? db.profiles.find((p) => p.email && normalizeEmail(p.email) === decodedEmail)
         : undefined);
 
     // Serverless instances use ephemeral /tmp storage, so a newly signed-in
@@ -85,7 +91,8 @@ export async function getCurrentSession(): Promise<CurrentSession | null> {
         const now = new Date().toISOString();
         profile = {
           id: decoded.userId,
-          phone_number: decodedPhone || decoded.phone || null,
+          phone_number: decodedPhone || null,
+          email: decodedEmail || null,
           display_name: decoded.displayName?.trim() || null,
           role: safeRole,
           is_banned: decoded.isBanned,
@@ -1182,6 +1189,63 @@ export async function verifyAndSignInLocalConsumer(
   const storedHash = db.local_pins?.[profile.id];
   if (!storedHash || !verifyHashedLocalPin(pin, storedHash)) {
     return null;
+  }
+
+  if (profile.is_banned) {
+    throw new Error('This account is currently restricted.');
+  }
+
+  return profile;
+}
+
+export async function signInOrCreateLocalEmailAccount(input: {
+  email: string;
+  displayName?: string;
+  isOwner?: boolean;
+}): Promise<Profile> {
+  const db = readLocalDb();
+  const normalized = normalizeEmail(input.email);
+  let profile = db.profiles.find(
+    (p) => p.email && normalizeEmail(p.email) === normalized
+  );
+
+  if (!profile) {
+    const now = new Date().toISOString();
+    profile = {
+      id: profileIdForEmail(normalized),
+      phone_number: null,
+      email: normalized,
+      display_name:
+        input.displayName?.trim() ||
+        (input.isOwner ? 'Owner (Super Admin)' : normalized.split('@')[0]),
+      role: input.isOwner ? 'super_admin' : 'free_user',
+      is_banned: false,
+      wellness_disclaimer_accepted_at: now,
+      daily_goal_minutes: 3,
+      preferred_speed_preset: 'standard',
+      current_streak_days: 0,
+      longest_streak_days: 0,
+      last_training_date: null,
+      created_at: now,
+      updated_at: now,
+    };
+    db.profiles.unshift(profile);
+    writeLocalDb(db);
+  } else {
+    let dirty = false;
+    if (input.displayName?.trim() && !profile.display_name) {
+      profile.display_name = input.displayName.trim();
+      dirty = true;
+    }
+    if (input.isOwner && profile.role !== 'super_admin') {
+      profile.role = 'super_admin';
+      profile.is_banned = false;
+      dirty = true;
+    }
+    if (dirty) {
+      profile.updated_at = new Date().toISOString();
+      writeLocalDb(db);
+    }
   }
 
   if (profile.is_banned) {

@@ -302,3 +302,216 @@ export function verifyDevFavorites(
     return null;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Email OTP Helpers (Stateless HMAC Challenge + Resend / Brevo Delivery)
+// ---------------------------------------------------------------------------
+
+export function normalizeEmail(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+}
+
+/** Deterministic UUID derived from normalized email so sessions stay consistent across serverless instances. */
+export function profileIdForEmail(email: string): string {
+  const hex = crypto
+    .createHash('sha256')
+    .update(`therapistrain-email:${normalizeEmail(email)}`)
+    .digest('hex');
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    `4${hex.slice(13, 16)}`,
+    `${((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16)}${hex.slice(17, 20)}`,
+    hex.slice(20, 32),
+  ].join('-');
+}
+
+export interface EmailOtpChallenge {
+  email: string;
+  displayName?: string;
+  codeHash: string;
+  exp: number;
+}
+
+export function hashEmailOtpCode(email: string, code: string): string {
+  return crypto
+    .createHmac('sha256', getSessionSecret())
+    .update(`email-otp:${normalizeEmail(email)}:${code}`)
+    .digest('hex');
+}
+
+export function signEmailOtpChallenge(challenge: EmailOtpChallenge): string {
+  const body = Buffer.from(JSON.stringify(challenge), 'utf-8').toString(
+    'base64url'
+  );
+  return `${body}.${sign(body)}`;
+}
+
+export function verifyEmailOtpChallenge(
+  raw: string | undefined
+): EmailOtpChallenge | null {
+  if (!raw) return null;
+  const dot = raw.lastIndexOf('.');
+  if (dot <= 0) return null;
+
+  const body = raw.slice(0, dot);
+  const sig = raw.slice(dot + 1);
+  const expected = sign(body);
+
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(body, 'base64url').toString('utf-8')
+    ) as Partial<EmailOtpChallenge>;
+    if (!parsed.email || !parsed.codeHash || !parsed.exp) return null;
+    if (Date.now() > Number(parsed.exp)) return null;
+    return {
+      email: normalizeEmail(String(parsed.email)),
+      displayName: parsed.displayName ? String(parsed.displayName) : undefined,
+      codeHash: String(parsed.codeHash),
+      exp: Number(parsed.exp),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function readEmailProviderConfig(): {
+  provider: 'resend' | 'brevo' | 'unconfigured';
+  apiKey: string | null;
+  fromEmail: string;
+  ownerEmail: string | null;
+} {
+  let resendKey = stripQuotes(process.env.RESEND_API_KEY);
+  let brevoKey = stripQuotes(process.env.BREVO_API_KEY);
+  let fromEmail = stripQuotes(process.env.EMAIL_FROM);
+  let ownerEmail = stripQuotes(process.env.LOCAL_OWNER_EMAIL);
+
+  if (!resendKey && !brevoKey) {
+    try {
+      const envPath = path.join(process.cwd(), '.env.local');
+      if (fs.existsSync(envPath)) {
+        const content = fs.readFileSync(envPath, 'utf-8');
+        for (const line of content.split(/\r?\n/)) {
+          const trimmed = line.trim();
+          if (!trimmed || trimmed.startsWith('#')) continue;
+          const eqIdx = trimmed.indexOf('=');
+          if (eqIdx === -1) continue;
+          const key = trimmed.slice(0, eqIdx).trim();
+          const val = stripQuotes(trimmed.slice(eqIdx + 1));
+          if (key === 'RESEND_API_KEY' && !resendKey) resendKey = val;
+          if (key === 'BREVO_API_KEY' && !brevoKey) brevoKey = val;
+          if (key === 'EMAIL_FROM' && !fromEmail) fromEmail = val;
+          if (key === 'LOCAL_OWNER_EMAIL' && !ownerEmail) ownerEmail = val;
+        }
+      }
+    } catch {
+      // ignore fs errors on serverless
+    }
+  }
+
+  if (resendKey) {
+    return {
+      provider: 'resend',
+      apiKey: resendKey,
+      fromEmail: fromEmail || 'TherapiStrain <onboarding@resend.dev>',
+      ownerEmail: ownerEmail ? normalizeEmail(ownerEmail) : null,
+    };
+  }
+
+  if (brevoKey) {
+    return {
+      provider: 'brevo',
+      apiKey: brevoKey,
+      fromEmail: fromEmail || 'noreply@therapistrain.app',
+      ownerEmail: ownerEmail ? normalizeEmail(ownerEmail) : null,
+    };
+  }
+
+  return {
+    provider: 'unconfigured',
+    apiKey: null,
+    fromEmail: fromEmail || 'onboarding@resend.dev',
+    ownerEmail: ownerEmail ? normalizeEmail(ownerEmail) : null,
+  };
+}
+
+export async function sendOtpEmail(input: {
+  to: string;
+  code: string;
+  displayName?: string;
+}): Promise<{ ok: boolean; provider: string; error?: string }> {
+  const cfg = readEmailProviderConfig();
+  if (cfg.provider === 'unconfigured' || !cfg.apiKey) {
+    return {
+      ok: false,
+      provider: 'unconfigured',
+      error:
+        'Email OTP delivery is not configured yet. Add RESEND_API_KEY (free at resend.com) or BREVO_API_KEY (free at brevo.com) in Vercel Environment Variables and redeploy.',
+    };
+  }
+
+  const greeting = input.displayName ? `Hi ${input.displayName},` : 'Hi there,';
+  const subject = `Your TherapiStrain verification code: ${input.code}`;
+  const html = `
+    <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#020617;color:#e2e8f0;padding:32px;border-radius:16px;max-width:480px;margin:0 auto;">
+      <p style="color:#2dd4bf;font-size:12px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;margin:0 0 8px;">TherapiStrain · Improve Vision with Eye Yoga</p>
+      <h1 style="color:#ffffff;font-size:22px;margin:0 0 16px;">Your 6-Digit Sign-In Code</h1>
+      <p style="color:#cbd5e1;font-size:14px;line-height:1.6;margin:0 0 20px;">${greeting} enter the verification code below to continue signing in to TherapiStrain. This code expires in 10 minutes.</p>
+      <div style="background:#0f172a;border:1px solid rgba(45,212,191,0.4);border-radius:14px;padding:18px;text-align:center;font-family:monospace;font-size:32px;font-weight:800;letter-spacing:0.3em;color:#34d399;">${input.code}</div>
+      <p style="color:#64748b;font-size:12px;margin:20px 0 0;">If you didn't request this code, you can safely ignore this email.</p>
+    </div>
+  `.trim();
+
+  if (cfg.provider === 'resend') {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: cfg.fromEmail,
+        to: [input.to],
+        subject,
+        html,
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => 'Resend API error');
+      return { ok: false, provider: 'resend', error: errText };
+    }
+    return { ok: true, provider: 'resend' };
+  }
+
+  // Brevo transactional email API
+  const fromMatch = cfg.fromEmail.match(/^(.*)<([^>]+)>$/);
+  const senderName = fromMatch ? fromMatch[1].trim() || 'TherapiStrain' : 'TherapiStrain';
+  const senderEmail = fromMatch ? fromMatch[2].trim() : cfg.fromEmail;
+
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'api-key': cfg.apiKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      sender: { name: senderName, email: senderEmail },
+      to: [{ email: input.to, name: input.displayName || input.to }],
+      subject,
+      htmlContent: html,
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => 'Brevo API error');
+    return { ok: false, provider: 'brevo', error: errText };
+  }
+  return { ok: true, provider: 'brevo' };
+}

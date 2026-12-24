@@ -1,7 +1,11 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { DEV_SESSION_COOKIE, isSupabaseConfigured } from '@/lib/env';
-import { readLocalOwnerConfig, verifyDevSession } from '@/lib/dev-session';
+import {
+  readEmailProviderConfig,
+  readLocalOwnerConfig,
+  verifyDevSession,
+} from '@/lib/dev-session';
 import { getCurrentSession } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
@@ -13,6 +17,7 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const supabase = isSupabaseConfigured();
   const ownerConfig = readLocalOwnerConfig();
+  const emailConfig = readEmailProviderConfig();
   const cookieStore = await cookies();
   const rawCookie = cookieStore.get(DEV_SESSION_COOKIE)?.value;
   const cookieSignatureValid = Boolean(verifyDevSession(rawCookie));
@@ -27,6 +32,9 @@ export async function GET() {
       ownerLogin: {
         phoneConfigured: Boolean(ownerConfig.phone),
         codeConfigured: Boolean(ownerConfig.otp),
+      },
+      emailOtp: {
+        provider: supabase ? 'supabase' : emailConfig.provider,
       },
       sessionCheck: {
         hasCookie: Boolean(rawCookie),

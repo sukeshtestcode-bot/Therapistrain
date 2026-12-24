@@ -220,8 +220,16 @@ struct PhoneAuthSheetView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
 
+    enum AuthChannel: String, CaseIterable, Identifiable {
+        case email = "Email OTP"
+        case phone = "Phone OTP"
+        var id: String { rawValue }
+    }
+
     @State private var isSignUp = false
+    @State private var channel: AuthChannel = .email
     @State private var displayName = ""
+    @State private var email = ""
     @State private var phone = ""
     @State private var code = ""
     @State private var codeSent = false
@@ -244,15 +252,38 @@ struct PhoneAuthSheetView: View {
                     }
                     .pickerStyle(.segmented)
 
+                    Picker("Method", selection: $channel) {
+                        ForEach(AuthChannel.allCases) { item in
+                            Text(item.rawValue).tag(item)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: channel) { _, _ in
+                        codeSent = false
+                        code = ""
+                        errorMessage = nil
+                    }
+
                     if isSignUp {
                         TextField("Full Name", text: $displayName)
                     }
-                    TextField("Phone Number (+1XXXXXXXXXX)", text: $phone)
-                        .keyboardType(.phonePad)
+
+                    if channel == .email {
+                        TextField("Email Address (you@example.com)", text: $email)
+                            .keyboardType(.emailAddress)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    } else {
+                        TextField("Phone Number (+1XXXXXXXXXX)", text: $phone)
+                            .keyboardType(.phonePad)
+                    }
 
                     if codeSent {
-                        TextField("6-Digit SMS Code", text: $code)
-                            .keyboardType(.numberPad)
+                        TextField(
+                            channel == .email ? "6-Digit Email Code" : "6-Digit SMS Code",
+                            text: $code
+                        )
+                        .keyboardType(.numberPad)
                     }
                 }
 
@@ -263,10 +294,21 @@ struct PhoneAuthSheetView: View {
                 }
 
                 Section {
-                    Button(loading ? "Please wait..." : (codeSent ? "Verify & Continue" : "Send Verification Code")) {
+                    Button(
+                        loading
+                            ? "Please wait..."
+                            : (codeSent
+                                ? "Verify & Continue"
+                                : (channel == .email ? "Send Email OTP" : "Send SMS Code"))
+                    ) {
                         Task { await submit() }
                     }
-                    .disabled(loading || phone.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(
+                        loading ||
+                        (channel == .email
+                            ? email.trimmingCharacters(in: .whitespaces).isEmpty
+                            : phone.trimmingCharacters(in: .whitespaces).isEmpty)
+                    )
                 }
             }
             .navigationTitle(isSignUp ? "Create Free Account" : "Sign In")
@@ -284,16 +326,32 @@ struct PhoneAuthSheetView: View {
         defer { loading = false }
 
         do {
-            if !codeSent {
-                try await appState.sendPhoneOTP(phone: phone.trimmingCharacters(in: .whitespaces))
-                codeSent = true
+            if channel == .email {
+                let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !codeSent {
+                    try await appState.sendEmailOTP(email: cleanEmail)
+                    codeSent = true
+                } else {
+                    try await appState.verifyEmailOTP(
+                        email: cleanEmail,
+                        code: code.trimmingCharacters(in: .whitespaces),
+                        name: isSignUp ? displayName : nil
+                    )
+                    dismiss()
+                }
             } else {
-                try await appState.verifyPhoneOTP(
-                    phone: phone.trimmingCharacters(in: .whitespaces),
-                    code: code.trimmingCharacters(in: .whitespaces),
-                    name: isSignUp ? displayName : nil
-                )
-                dismiss()
+                let cleanPhone = phone.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !codeSent {
+                    try await appState.sendPhoneOTP(phone: cleanPhone)
+                    codeSent = true
+                } else {
+                    try await appState.verifyPhoneOTP(
+                        phone: cleanPhone,
+                        code: code.trimmingCharacters(in: .whitespaces),
+                        name: isSignUp ? displayName : nil
+                    )
+                    dismiss()
+                }
             }
         } catch {
             errorMessage = error.localizedDescription

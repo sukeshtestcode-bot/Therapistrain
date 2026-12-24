@@ -63,7 +63,7 @@ export default async function SettingsPage({
                     Training Preferences
                   </h2>
                   <p className="text-xs text-slate-400 font-mono mt-0.5">
-                    {session.profile.phone_number} &middot; Role: {session.profile.role}
+                    {session.profile.email || session.profile.phone_number} &middot; Role: {session.profile.role}
                   </p>
                 </div>
                 <form action={consumerSignOutAction}>

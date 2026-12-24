@@ -12,6 +12,7 @@ final class AppState {
     var isSignedIn: Bool = false
     var userID: String?
     var phoneNumber: String?
+    var emailAddress: String?
     var displayName: String = "Guest"
     var accessToken: String?
     var dailyGoalMinutes: Int = 3
@@ -54,7 +55,65 @@ final class AppState {
         loadLocalCache()
     }
 
-    // MARK: - Auth (Supabase Phone OTP)
+    // MARK: - Auth (Supabase Email OTP & Phone OTP)
+
+    func sendEmailOTP(email: String) async throws {
+        let normalized = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let url = AppConfig.supabaseURL.appendingPathComponent("auth/v1/otp")
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(AppConfig.supabasePublishableKey, forHTTPHeaderField: "apikey")
+        req.httpBody = try JSONSerialization.data(withJSONObject: [
+            "email": normalized,
+            "create_user": true,
+        ])
+
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            let msg = String(data: data, encoding: .utf8) ?? "Unable to send email code."
+            throw NSError(domain: "TherapiStrainAuth", code: 1, userInfo: [NSLocalizedDescriptionKey: msg])
+        }
+    }
+
+    func verifyEmailOTP(email: String, code: String, name: String?) async throws {
+        let normalized = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let url = AppConfig.supabaseURL.appendingPathComponent("auth/v1/verify")
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(AppConfig.supabasePublishableKey, forHTTPHeaderField: "apikey")
+        req.httpBody = try JSONSerialization.data(withJSONObject: [
+            "email": normalized,
+            "token": code,
+            "type": "email",
+        ])
+
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw NSError(
+                domain: "TherapiStrainAuth",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "Invalid email address or verification code."]
+            )
+        }
+
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let token = json["access_token"] as? String,
+           let user = json["user"] as? [String: Any],
+           let uid = user["id"] as? String {
+            self.accessToken = token
+            self.userID = uid
+            self.emailAddress = normalized
+            self.displayName = (name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+                ? name!.trimmingCharacters(in: .whitespacesAndNewlines)
+                : normalized
+            self.isSignedIn = true
+            self.showAuthSheet = false
+            self.authPromptReason = nil
+            persistLocalCache()
+        }
+    }
 
     func sendPhoneOTP(phone: String) async throws {
         let url = AppConfig.supabaseURL.appendingPathComponent("auth/v1/otp")
@@ -113,6 +172,7 @@ final class AppState {
         isSignedIn = false
         userID = nil
         phoneNumber = nil
+        emailAddress = nil
         displayName = "Guest"
         accessToken = nil
         favoriteGameIDs = []

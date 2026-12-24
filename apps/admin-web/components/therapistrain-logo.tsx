@@ -168,12 +168,12 @@ export function TherapiStrainLogo({
           <span className="text-white">Therap</span>
 
           {/* Pivotal lowercase "i" using dotless ı + prominent glowing Eye as its dot */}
-          <span className="relative inline-flex justify-center px-[0.30em]">
+          <span className="relative inline-flex justify-center px-[0.06em]">
             <svg
               viewBox="0 0 38 22"
               fill="none"
               aria-hidden="true"
-              className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-[0.74em] w-[0.94em] h-[0.54em] overflow-visible drop-shadow-[0_0_10px_rgba(45,212,191,0.9)]"
+              className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-[0.82em] w-[0.90em] h-[0.52em] overflow-visible drop-shadow-[0_0_10px_rgba(45,212,191,0.9)]"
             >
               <defs>
                 <linearGradient

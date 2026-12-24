@@ -42,51 +42,61 @@ struct TherapiStrainLogoView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .bottom, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text("Therap")
                     .font(.system(size: 25, weight: .black, design: .rounded))
                     .foregroundStyle(.white)
 
-                // Dotless ı with Retina-crisp animated almond eye forming the dot of "i"
-                VStack(spacing: -3) {
-                    if animateEye {
-                        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
-                            let t = timeline.date.timeIntervalSinceReferenceDate
-                            let floatY = sin(t * 2.1) * 3.0
-                            let rollAngle = t * 1.85
-                            let pupilX = cos(rollAngle) * 4.2
-                            let pupilY = sin(rollAngle) * 2.0
+                // Dotless ı with tight kerning so "p" and "S" sit naturally close,
+                // while the animated almond eye floats cleanly centered overhead.
+                Text("ı")
+                    .font(.system(size: 25, weight: .black, design: .rounded))
+                    .foregroundStyle(TSTheme.primaryGradient)
+                    .padding(.horizontal, 1.5)
+                    .overlay(alignment: .top) {
+                        if animateEye {
+                            TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+                                let t = timeline.date.timeIntervalSinceReferenceDate
+                                let floatY = sin(t * 2.1) * 2.6
+                                let rollAngle = t * 1.85
+                                let pupilX = cos(rollAngle) * 4.0
+                                let pupilY = sin(rollAngle) * 1.9
 
-                            // Smooth periodic blink every 3.4s
-                            let blinkCycle = t.truncatingRemainder(dividingBy: 3.4)
-                            let openness: Double = {
-                                if blinkCycle > 3.12 && blinkCycle < 3.24 {
-                                    return max(0.07, 1.0 - (blinkCycle - 3.12) / 0.12)
-                                } else if blinkCycle >= 3.24 && blinkCycle < 3.36 {
-                                    return max(0.07, (blinkCycle - 3.24) / 0.12)
-                                }
-                                return 1.0
-                            }()
+                                // Smooth periodic blink every 3.4s
+                                let blinkCycle = t.truncatingRemainder(dividingBy: 3.4)
+                                let openness: Double = {
+                                    if blinkCycle > 3.12 && blinkCycle < 3.24 {
+                                        return max(0.07, 1.0 - (blinkCycle - 3.12) / 0.12)
+                                    } else if blinkCycle >= 3.24 && blinkCycle < 3.36 {
+                                        return max(0.07, (blinkCycle - 3.24) / 0.12)
+                                    }
+                                    return 1.0
+                                }()
 
+                                VectorEyeSymbol(
+                                    pupilOffset: CGSize(width: pupilX, height: pupilY),
+                                    openness: openness,
+                                    width: 22,
+                                    height: 13
+                                )
+                                .offset(y: -9.5 + floatY)
+                            }
+                        } else {
                             VectorEyeSymbol(
-                                pupilOffset: CGSize(width: pupilX, height: pupilY),
-                                openness: openness
+                                pupilOffset: .zero,
+                                openness: 1.0,
+                                width: 22,
+                                height: 13
                             )
-                            .offset(y: floatY)
+                            .offset(y: -9.5)
                         }
-                    } else {
-                        VectorEyeSymbol(pupilOffset: .zero, openness: 1.0)
                     }
-
-                    Text("ı")
-                        .font(.system(size: 25, weight: .black, design: .rounded))
-                        .foregroundStyle(TSTheme.primaryGradient)
-                }
 
                 Text("Strain")
                     .font(.system(size: 25, weight: .black, design: .rounded))
                     .foregroundStyle(TSTheme.primaryGradient)
             }
+            .padding(.top, 11)
 
             if showSubtitle {
                 Text(AppConfig.tagline.uppercased())

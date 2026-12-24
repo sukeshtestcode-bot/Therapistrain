@@ -77,6 +77,14 @@ export async function POST(request: Request) {
 
   const { phone: ownerPhone, otp: ownerOtp } = readLocalOwnerConfig();
 
+  if (!ownerPhone || !ownerOtp) {
+    // Server-side only (visible in hosting runtime logs); never sent to the client.
+    console.warn(
+      '[auth] LOCAL_OWNER_PHONE / LOCAL_OWNER_OTP are not configured in this environment. ' +
+        'Owner login is disabled until they are set in the hosting provider and the app is redeployed.'
+    );
+  }
+
   // 1. Private Owner Super-Admin authentication
   if (ownerPhone && safeEqual(phone, ownerPhone)) {
     if (!ownerOtp || !safeEqual(token, ownerOtp)) {

@@ -2,6 +2,8 @@ import Link from 'next/link';
 import ConsumerShell from '@/components/consumer-shell';
 import { getCurrentSession } from '@/lib/data';
 import { SPEED_PRESETS } from '@/lib/games';
+
+export const dynamic = 'force-dynamic';
 import {
   consumerSignOutAction,
   deleteAccountAction,

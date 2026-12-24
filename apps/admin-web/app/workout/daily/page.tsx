@@ -4,6 +4,8 @@ import DailyRoutineRunner from '@/components/daily-routine-runner';
 import { getCurrentSession } from '@/lib/data';
 import { GAME_SPEC_MAP, GUEST_FREE_MODE } from '@/lib/games';
 
+export const dynamic = 'force-dynamic';
+
 export default async function DailyWorkoutPage() {
   const session = await getCurrentSession();
 

@@ -1,25 +1,76 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   decodeDevSession,
   encodeDevSession,
   type DevSessionPayload,
 } from './env';
-import { normalizePhoneE164 } from './phone';
+import { normalizeOtpCode, normalizePhoneE164 } from './phone';
+
+function stripQuotes(val: string | undefined | null): string | null {
+  if (!val) return null;
+  const cleaned = val.trim().replace(/^["']|["']$/g, '').trim();
+  return cleaned || null;
+}
+
+/**
+ * Single source of truth for reading private local owner credentials.
+ * Reads process.env first (stripping accidental quotes/whitespace), and
+ * falls back to .env.local in local development if needed.
+ */
+export function readLocalOwnerConfig(): {
+  phone: string | null;
+  otp: string | null;
+  sessionSecret: string | null;
+} {
+  let phone = stripQuotes(process.env.LOCAL_OWNER_PHONE);
+  let otp = stripQuotes(process.env.LOCAL_OWNER_OTP);
+  let sessionSecret = stripQuotes(process.env.LOCAL_SESSION_SECRET);
+
+  if (!phone || !otp || !sessionSecret) {
+    try {
+      const envPath = path.join(process.cwd(), '.env.local');
+      if (fs.existsSync(envPath)) {
+        const content = fs.readFileSync(envPath, 'utf-8');
+        for (const line of content.split(/\r?\n/)) {
+          const trimmed = line.trim();
+          if (!trimmed || trimmed.startsWith('#')) continue;
+          const eqIdx = trimmed.indexOf('=');
+          if (eqIdx === -1) continue;
+          const key = trimmed.slice(0, eqIdx).trim();
+          const val = stripQuotes(trimmed.slice(eqIdx + 1));
+          if (key === 'LOCAL_OWNER_PHONE' && !phone) phone = val;
+          if (key === 'LOCAL_OWNER_OTP' && !otp) otp = val;
+          if (key === 'LOCAL_SESSION_SECRET' && !sessionSecret) {
+            sessionSecret = val;
+          }
+        }
+      }
+    } catch {
+      // Ignore fs read errors on serverless runtimes
+    }
+  }
+
+  return {
+    phone: phone ? normalizePhoneE164(phone) : null,
+    otp: otp ? normalizeOtpCode(otp) : null,
+    sessionSecret,
+  };
+}
 
 /**
  * Server-only HMAC signing for the local-mode session cookie, so a visitor
  * cannot hand-craft a cookie to impersonate another user (or the owner).
  */
 function getSessionSecret(): string {
-  const explicit = process.env.LOCAL_SESSION_SECRET?.trim();
-  if (explicit) return explicit;
+  const { phone, otp, sessionSecret } = readLocalOwnerConfig();
+  if (sessionSecret) return sessionSecret;
 
-  const ownerPhone = process.env.LOCAL_OWNER_PHONE?.trim() ?? '';
-  const ownerOtp = process.env.LOCAL_OWNER_OTP?.trim() ?? '';
-  if (ownerPhone || ownerOtp) {
+  if (phone || otp) {
     return crypto
       .createHash('sha256')
-      .update(`therapistrain-session:${ownerPhone}:${ownerOtp}`)
+      .update(`therapistrain-session:${phone ?? ''}:${otp ?? ''}`)
       .digest('hex');
   }
 
@@ -38,7 +89,9 @@ export function signDevSession(payload: DevSessionPayload): string {
   return `${body}.${sign(body)}`;
 }
 
-export function verifyDevSession(raw: string | undefined): DevSessionPayload | null {
+export function verifyDevSession(
+  raw: string | undefined
+): DevSessionPayload | null {
   if (!raw) return null;
   const dot = raw.lastIndexOf('.');
   if (dot <= 0) return null;
@@ -56,8 +109,24 @@ export function verifyDevSession(raw: string | undefined): DevSessionPayload | n
 
 /** Configured private owner phone (E.164), if any. */
 export function getConfiguredOwnerPhone(): string | null {
-  const raw = process.env.LOCAL_OWNER_PHONE?.trim();
-  return raw ? normalizePhoneE164(raw) : null;
+  return readLocalOwnerConfig().phone;
+}
+
+/** Cookie options shared by all local-mode auth route handlers. */
+export function getSessionCookieOptions(request: Request) {
+  const forwardedProto = request.headers
+    .get('x-forwarded-proto')
+    ?.split(',')[0]
+    ?.trim();
+  const isHttps =
+    forwardedProto === 'https' || request.url.startsWith('https://');
+  return {
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: isHttps,
+    path: '/',
+    maxAge: 60 * 60 * 24 * 7,
+  };
 }
 
 /**

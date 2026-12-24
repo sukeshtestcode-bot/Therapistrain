@@ -4,6 +4,8 @@ import { GameEmblem } from '@/components/game-emblem';
 import { getConsumerDashboardData, getCurrentSession } from '@/lib/data';
 import { GAME_SPEC_MAP } from '@/lib/games';
 
+export const dynamic = 'force-dynamic';
+
 export default async function ActivityPage() {
   const session = await getCurrentSession();
   const dashboard = await getConsumerDashboardData(session?.userId ?? null, 50);

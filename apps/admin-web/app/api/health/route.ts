@@ -1,22 +1,40 @@
+import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
-import { isSupabaseConfigured } from '@/lib/env';
+import { DEV_SESSION_COOKIE, isSupabaseConfigured } from '@/lib/env';
+import { readLocalOwnerConfig, verifyDevSession } from '@/lib/dev-session';
+import { getCurrentSession } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * Non-sensitive deployment diagnostics. Reports only booleans and the
- * deployed commit; never returns phone numbers, codes, or keys.
+ * Non-sensitive deployment & auth diagnostics. Reports only booleans,
+ * role, and deployed commit; never returns phone numbers, codes, or keys.
  */
 export async function GET() {
   const supabase = isSupabaseConfigured();
-  return NextResponse.json({
-    ok: true,
-    commit: (process.env.VERCEL_GIT_COMMIT_SHA ?? 'unknown').slice(0, 7),
-    environment: process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? 'unknown',
-    authMode: supabase ? 'supabase_phone_otp' : 'local_owner_and_pin',
-    ownerLogin: {
-      phoneConfigured: Boolean(process.env.LOCAL_OWNER_PHONE?.trim()),
-      codeConfigured: Boolean(process.env.LOCAL_OWNER_OTP?.trim()),
+  const ownerConfig = readLocalOwnerConfig();
+  const cookieStore = await cookies();
+  const rawCookie = cookieStore.get(DEV_SESSION_COOKIE)?.value;
+  const cookieSignatureValid = Boolean(verifyDevSession(rawCookie));
+  const session = await getCurrentSession().catch(() => null);
+
+  return NextResponse.json(
+    {
+      ok: true,
+      commit: (process.env.VERCEL_GIT_COMMIT_SHA ?? 'unknown').slice(0, 7),
+      environment: process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? 'unknown',
+      authMode: supabase ? 'supabase_phone_otp' : 'local_owner_and_pin',
+      ownerLogin: {
+        phoneConfigured: Boolean(ownerConfig.phone),
+        codeConfigured: Boolean(ownerConfig.otp),
+      },
+      sessionCheck: {
+        hasCookie: Boolean(rawCookie),
+        cookieSignatureValid,
+        authenticated: Boolean(session),
+        role: session?.profile.role ?? null,
+      },
     },
-  });
+    { headers: { 'Cache-Control': 'no-store' } }
+  );
 }

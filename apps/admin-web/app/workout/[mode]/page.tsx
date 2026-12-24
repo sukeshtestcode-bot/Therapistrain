@@ -11,6 +11,8 @@ import {
   type PlayableMode,
 } from '@/lib/games';
 
+export const dynamic = 'force-dynamic';
+
 export default async function WorkoutModePage({
   params,
 }: {

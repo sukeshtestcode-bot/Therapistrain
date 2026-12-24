@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { isSupabaseConfigured } from '@/lib/env';
 import { normalizePhoneE164 } from '@/lib/phone';
 
+export const dynamic = 'force-dynamic';
+
 export async function POST(request: Request) {
   if (isSupabaseConfigured()) {
     return NextResponse.json(

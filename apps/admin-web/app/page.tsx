@@ -3,6 +3,8 @@ import ConsumerShell from '@/components/consumer-shell';
 import WorkoutTabs from '@/components/workout-tabs';
 import { getConsumerDashboardData, getCurrentSession } from '@/lib/data';
 
+export const dynamic = 'force-dynamic';
+
 export default async function HomePage({
   searchParams,
 }: {

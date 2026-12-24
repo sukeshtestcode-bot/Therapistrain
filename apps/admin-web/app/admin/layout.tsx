@@ -5,6 +5,8 @@ import { getCurrentSession, requireSuperAdminPage } from '@/lib/data';
 import { isSupabaseConfigured } from '@/lib/env';
 import { signOutAction } from './actions';
 
+export const dynamic = 'force-dynamic';
+
 export default async function AdminLayout({
   children,
 }: {

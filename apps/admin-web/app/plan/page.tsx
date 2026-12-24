@@ -2,6 +2,8 @@ import ConsumerShell from '@/components/consumer-shell';
 import WeeklyPlanBuilder from '@/components/weekly-plan-builder';
 import { getCurrentSession } from '@/lib/data';
 import { isSupabaseConfigured } from '@/lib/env';
+
+export const dynamic = 'force-dynamic';
 import { readLocalDb } from '@/lib/local-store';
 import {
   createDefaultWeeklyPlan,

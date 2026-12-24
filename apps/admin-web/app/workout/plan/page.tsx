@@ -12,6 +12,8 @@ import {
   type DayOfWeek,
 } from '@/lib/weekly-plan';
 
+export const dynamic = 'force-dynamic';
+
 export default async function RunWeeklyPlanDayPage({
   searchParams,
 }: {

@@ -22,6 +22,7 @@ export type DevSessionPayload = {
   phone: string;
   role: string;
   isBanned: boolean;
+  displayName?: string;
 };
 
 export function encodeDevSession(payload: DevSessionPayload): string {
@@ -29,22 +30,33 @@ export function encodeDevSession(payload: DevSessionPayload): string {
   if (typeof Buffer !== 'undefined') {
     return Buffer.from(json, 'utf-8').toString('base64url');
   }
-  return btoa(json).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  const bytes = new TextEncoder().encode(json);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
 export function decodeDevSession(raw: string | undefined): DevSessionPayload | null {
   if (!raw) return null;
   // Signed cookies look like `<body>.<hmac>`; only the body is decoded here.
   // Signature verification happens server-side in lib/dev-session.ts.
-  raw = raw.split('.')[0];
+  const body = raw.split('.')[0];
+  if (!body) return null;
   try {
     let json: string;
     if (typeof Buffer !== 'undefined') {
-      json = Buffer.from(raw, 'base64url').toString('utf-8');
+      json = Buffer.from(body, 'base64url').toString('utf-8');
     } else {
-      const normalized = raw.replace(/-/g, '+').replace(/_/g, '/');
+      const normalized = body.replace(/-/g, '+').replace(/_/g, '/');
       const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
-      json = atob(padded);
+      const binary = atob(padded);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      json = new TextDecoder().decode(bytes);
     }
     const parsed = JSON.parse(json) as Partial<DevSessionPayload>;
     if (!parsed.userId || !parsed.role) return null;
@@ -53,6 +65,7 @@ export function decodeDevSession(raw: string | undefined): DevSessionPayload | n
       phone: String(parsed.phone ?? ''),
       role: String(parsed.role),
       isBanned: Boolean(parsed.isBanned),
+      displayName: parsed.displayName ? String(parsed.displayName) : undefined,
     };
   } catch {
     return null;

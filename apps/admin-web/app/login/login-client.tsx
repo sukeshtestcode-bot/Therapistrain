@@ -60,6 +60,8 @@ export default function LoginClient({
       if (!supabaseConfigured) {
         const res = await fetch('/api/dev-auth/send-otp', {
           method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ phone: normalizedPhone }),
         });
@@ -121,6 +123,8 @@ export default function LoginClient({
       if (!supabaseConfigured) {
         const res = await fetch('/api/dev-auth/verify-otp', {
           method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ phone: normalizedPhone, token: cleanOtp }),
         });
@@ -128,20 +132,26 @@ export default function LoginClient({
           error?: string;
           role?: string;
         };
-        setLoading(false);
         if (!res.ok) {
+          setLoading(false);
           setIsError(true);
           setMessage(data.error ?? 'Verification failed.');
           return;
         }
 
-        const target =
-          nextPath && nextPath.startsWith('/')
-            ? nextPath
-            : data.role === 'super_admin'
-              ? '/admin/users'
-              : '/';
-        window.location.assign(target);
+        const isSafeNext =
+          Boolean(nextPath) &&
+          nextPath!.startsWith('/') &&
+          !nextPath!.startsWith('//') &&
+          !nextPath!.startsWith('/login') &&
+          !(nextPath!.startsWith('/admin') && data.role !== 'super_admin');
+        const target = isSafeNext
+          ? nextPath!
+          : data.role === 'super_admin'
+            ? '/admin/users'
+            : '/';
+        setMessage('Signed in! Opening TherapiStrain...');
+        window.location.replace(target);
         return;
       }
 
@@ -152,16 +162,22 @@ export default function LoginClient({
         type: 'sms',
       });
 
-      setLoading(false);
       if (error) {
+        setLoading(false);
         setIsError(true);
         setMessage(error.message);
         return;
       }
 
-      window.location.assign(
-        nextPath && nextPath.startsWith('/') ? nextPath : '/'
-      );
+      const safeNext =
+        nextPath &&
+        nextPath.startsWith('/') &&
+        !nextPath.startsWith('//') &&
+        !nextPath.startsWith('/login')
+          ? nextPath
+          : '/';
+      setMessage('Signed in! Opening TherapiStrain...');
+      window.location.replace(safeNext);
     } catch {
       setLoading(false);
       setIsError(true);
@@ -209,6 +225,8 @@ export default function LoginClient({
     try {
       const res = await fetch('/api/dev-auth/signup', {
         method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           displayName: displayName.trim(),
@@ -217,19 +235,24 @@ export default function LoginClient({
         }),
       });
       const data = (await res.json()) as { error?: string };
-      setLoading(false);
 
       if (!res.ok) {
+        setLoading(false);
         setIsError(true);
         setMessage(data.error ?? 'Could not create account.');
         return;
       }
 
       const target =
-        nextPath && nextPath.startsWith('/') && !nextPath.startsWith('/admin')
+        nextPath &&
+        nextPath.startsWith('/') &&
+        !nextPath.startsWith('//') &&
+        !nextPath.startsWith('/login') &&
+        !nextPath.startsWith('/admin')
           ? nextPath
           : '/';
-      window.location.assign(target);
+      setMessage('Account created! Opening TherapiStrain...');
+      window.location.replace(target);
     } catch {
       setLoading(false);
       setIsError(true);

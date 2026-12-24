@@ -1,17 +1,20 @@
 import { NextResponse } from 'next/server';
+import { DEV_SESSION_COOKIE, isSupabaseConfigured } from '@/lib/env';
 import {
-  DEV_SESSION_COOKIE,
-  isSupabaseConfigured,
-} from '@/lib/env';
-import { signDevSession } from '@/lib/dev-session';
+  getConfiguredOwnerPhone,
+  getSessionCookieOptions,
+  signDevSession,
+} from '@/lib/dev-session';
 import { registerLocalConsumerAccount } from '@/lib/data';
 import { normalizeOtpCode, normalizePhoneE164 } from '@/lib/phone';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   if (isSupabaseConfigured()) {
     return NextResponse.json(
       { error: 'Use Supabase Phone OTP signup in production mode.' },
-      { status: 404 }
+      { status: 404, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
@@ -28,32 +31,33 @@ export async function POST(request: Request) {
   if (!displayName || displayName.length < 2) {
     return NextResponse.json(
       { error: 'Please enter your name (at least 2 characters).' },
-      { status: 400 }
+      { status: 400, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
   if (!/^\+[1-9]\d{6,14}$/.test(phone)) {
     return NextResponse.json(
       { error: 'Enter a valid phone number (e.g. +1XXXXXXXXXX).' },
-      { status: 400 }
+      { status: 400, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
   if (pin.length !== 6) {
     return NextResponse.json(
       { error: 'Choose a 6-digit numeric login code.' },
-      { status: 400 }
+      { status: 400, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
   // Never allow consumer signup to claim the private owner Super-Admin phone
-  const ownerPhone = process.env.LOCAL_OWNER_PHONE
-    ? normalizePhoneE164(process.env.LOCAL_OWNER_PHONE)
-    : null;
+  const ownerPhone = getConfiguredOwnerPhone();
   if (ownerPhone && phone === ownerPhone) {
     return NextResponse.json(
-      { error: 'An account with this phone number already exists. Please sign in.' },
-      { status: 409 }
+      {
+        error:
+          'An account with this phone number already exists. Please sign in.',
+      },
+      { status: 409, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
@@ -64,11 +68,14 @@ export async function POST(request: Request) {
       pin,
     });
 
-    const response = NextResponse.json({
-      ok: true,
-      role: profile.role,
-      userId: profile.id,
-    });
+    const response = NextResponse.json(
+      {
+        ok: true,
+        role: profile.role,
+        userId: profile.id,
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
 
     response.cookies.set(
       DEV_SESSION_COOKIE,
@@ -77,20 +84,16 @@ export async function POST(request: Request) {
         phone: profile.phone_number ?? phone,
         role: profile.role,
         isBanned: profile.is_banned,
+        displayName: profile.display_name ?? undefined,
       }),
-      {
-        httpOnly: true,
-        sameSite: 'lax',
-        path: '/',
-        maxAge: 60 * 60 * 24 * 7,
-      }
+      getSessionCookieOptions(request)
     );
 
     return response;
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Unable to create account.' },
-      { status: 409 }
+      { status: 409, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 }

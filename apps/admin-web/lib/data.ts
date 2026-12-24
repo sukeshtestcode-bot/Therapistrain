@@ -9,7 +9,6 @@ import {
 import {
   getConfiguredOwnerPhone,
   ownerProfileIdForPhone,
-  signDevSession,
   verifyDevSession,
 } from '@/lib/dev-session';
 import { normalizePhoneE164 } from '@/lib/phone';
@@ -51,19 +50,48 @@ export async function getCurrentSession(): Promise<CurrentSession | null> {
     if (!decoded) return null;
 
     const db = readLocalDb();
-    let profile = db.profiles.find((p) => p.id === decoded.userId);
+    const decodedPhone = normalizePhoneE164(decoded.phone);
+    let profile =
+      db.profiles.find((p) => p.id === decoded.userId) ??
+      (decodedPhone
+        ? db.profiles.find((p) => p.phone_number === decodedPhone)
+        : undefined);
 
-    // Serverless instances use ephemeral storage, so the owner profile may be
-    // missing on a fresh instance. The cookie is HMAC-signed, so it is safe to
-    // re-create the owner profile from it.
+    // Serverless instances use ephemeral /tmp storage, so a newly signed-in
+    // profile may not exist yet on a fresh instance. Because the session cookie
+    // is HMAC-SHA256 signed with our server-only secret, we can safely rebuild
+    // the profile on this instance.
     if (!profile) {
       const ownerPhone = getConfiguredOwnerPhone();
       if (
         ownerPhone &&
         decoded.role === 'super_admin' &&
-        normalizePhoneE164(decoded.phone) === ownerPhone
+        decodedPhone === ownerPhone
       ) {
         profile = ensureOwnerProfile(db, ownerPhone, decoded.userId);
+        writeLocalDb(db);
+      } else if (decoded.role !== 'super_admin') {
+        const safeRole: AppRole =
+          decoded.role === 'pro_user' || decoded.role === 'clinician'
+            ? decoded.role
+            : 'free_user';
+        const now = new Date().toISOString();
+        profile = {
+          id: decoded.userId,
+          phone_number: decodedPhone || decoded.phone || null,
+          display_name: decoded.displayName?.trim() || null,
+          role: safeRole,
+          is_banned: decoded.isBanned,
+          wellness_disclaimer_accepted_at: now,
+          daily_goal_minutes: 3,
+          preferred_speed_preset: 'standard',
+          current_streak_days: 0,
+          longest_streak_days: 0,
+          last_training_date: null,
+          created_at: now,
+          updated_at: now,
+        };
+        db.profiles.unshift(profile);
         writeLocalDb(db);
       }
     }
@@ -908,8 +936,14 @@ function ensureOwnerProfile(
   phone: string,
   id: string = ownerProfileIdForPhone(phone)
 ): Profile {
-  const existing = db.profiles.find((p) => p.phone_number === phone);
-  if (existing) return existing;
+  const existing = db.profiles.find(
+    (p) => p.phone_number === phone || p.id === id
+  );
+  if (existing) {
+    existing.role = 'super_admin';
+    existing.is_banned = false;
+    return existing;
+  }
   const now = new Date().toISOString();
   const profile: Profile = {
     id,
@@ -937,28 +971,12 @@ export async function signInLocalOwnerAccount(phone: string): Promise<Profile> {
   if (!profile) {
     profile = ensureOwnerProfile(db, normalized);
     writeLocalDb(db);
-  } else if (profile.role !== 'super_admin') {
+  } else if (profile.role !== 'super_admin' || profile.is_banned) {
     profile.role = 'super_admin';
+    profile.is_banned = false;
     profile.updated_at = new Date().toISOString();
     writeLocalDb(db);
   }
-
-  const cookieStore = await cookies();
-  cookieStore.set(
-    DEV_SESSION_COOKIE,
-    signDevSession({
-      userId: profile.id,
-      phone: profile.phone_number ?? normalized,
-      role: profile.role,
-      isBanned: profile.is_banned,
-    }),
-    {
-      httpOnly: true,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 7,
-    }
-  );
 
   return profile;
 }
@@ -1012,23 +1030,6 @@ export async function registerLocalConsumerAccount(input: {
   db.local_pins[profile.id] = hashLocalPin(input.pin);
   writeLocalDb(db);
 
-  const cookieStore = await cookies();
-  cookieStore.set(
-    DEV_SESSION_COOKIE,
-    signDevSession({
-      userId: profile.id,
-      phone: normalized,
-      role: profile.role,
-      isBanned: profile.is_banned,
-    }),
-    {
-      httpOnly: true,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 7,
-    }
-  );
-
   return profile;
 }
 
@@ -1049,23 +1050,6 @@ export async function verifyAndSignInLocalConsumer(
   if (profile.is_banned) {
     throw new Error('This account is currently restricted.');
   }
-
-  const cookieStore = await cookies();
-  cookieStore.set(
-    DEV_SESSION_COOKIE,
-    signDevSession({
-      userId: profile.id,
-      phone: normalized,
-      role: profile.role,
-      isBanned: profile.is_banned,
-    }),
-    {
-      httpOnly: true,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 7,
-    }
-  );
 
   return profile;
 }

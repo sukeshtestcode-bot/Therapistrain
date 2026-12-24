@@ -3,6 +3,8 @@ import ProPlansClient from '@/components/pro-plans-client';
 import { getCurrentSession } from '@/lib/data';
 import { isSupabaseConfigured } from '@/lib/env';
 
+export const dynamic = 'force-dynamic';
+
 export default async function ProPlansPage() {
   const session = await getCurrentSession();
 

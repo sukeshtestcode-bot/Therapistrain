@@ -3,6 +3,8 @@ import ComfortLogForm from '@/components/comfort-log-form';
 import ConsumerShell from '@/components/consumer-shell';
 import { getConsumerDashboardData, getCurrentSession } from '@/lib/data';
 
+export const dynamic = 'force-dynamic';
+
 export default async function ComfortLogPage({
   searchParams,
 }: {

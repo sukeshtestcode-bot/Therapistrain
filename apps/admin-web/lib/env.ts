@@ -16,6 +16,7 @@ export function isSupabaseConfigured(): boolean {
 }
 
 export const DEV_SESSION_COOKIE = 'vw_dev_session';
+export const DEV_PROGRESS_COOKIE = 'vw_dev_progress';
 
 export type DevSessionPayload = {
   userId: string;

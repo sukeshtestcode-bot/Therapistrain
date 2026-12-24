@@ -3,7 +3,11 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
-import { DEV_SESSION_COOKIE, isSupabaseConfigured } from '@/lib/env';
+import {
+  DEV_PROGRESS_COOKIE,
+  DEV_SESSION_COOKIE,
+  isSupabaseConfigured,
+} from '@/lib/env';
 import { createClient } from '@/lib/supabase/server';
 import {
   deleteArticleData,
@@ -22,6 +26,7 @@ export async function signOutAction(): Promise<void> {
   } else {
     const cookieStore = await cookies();
     cookieStore.delete(DEV_SESSION_COOKIE);
+    cookieStore.delete(DEV_PROGRESS_COOKIE);
   }
   redirect('/login');
 }

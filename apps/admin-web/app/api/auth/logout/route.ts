@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { DEV_SESSION_COOKIE, isSupabaseConfigured } from '@/lib/env';
+import {
+  DEV_PROGRESS_COOKIE,
+  DEV_SESSION_COOKIE,
+  isSupabaseConfigured,
+} from '@/lib/env';
 import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -14,12 +18,14 @@ export async function POST() {
     const supabase = await createClient();
     await supabase.auth.signOut();
   } else {
-    response.cookies.set(DEV_SESSION_COOKIE, '', {
+    const clearOpts = {
       httpOnly: true,
-      sameSite: 'lax',
+      sameSite: 'lax' as const,
       path: '/',
       maxAge: 0,
-    });
+    };
+    response.cookies.set(DEV_SESSION_COOKIE, '', clearOpts);
+    response.cookies.set(DEV_PROGRESS_COOKIE, '', clearOpts);
   }
 
   return response;

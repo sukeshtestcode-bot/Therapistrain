@@ -106,12 +106,13 @@ export default function DailyRoutineRunner({
           </div>
 
           <div className="flex flex-wrap gap-3">
-            <Link
-              href="/"
+            <button
+              type="button"
+              onClick={() => window.location.assign('/')}
               className="btn-fluid-primary rounded-full px-6 py-2.5 text-sm font-semibold text-white"
             >
               Return to Dashboard
-            </Link>
+            </button>
             <Link
               href="/plan"
               className="rounded-full border border-white/[0.1] bg-slate-900/70 px-5 py-2.5 text-sm text-slate-200 hover:bg-slate-800 transition"

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { GameMode, TrainingSession } from './database.types';
 import {
   decodeDevSession,
   encodeDevSession,
@@ -145,4 +146,118 @@ export function ownerProfileIdForPhone(phone: string): string {
     `${((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16)}${hex.slice(17, 20)}`,
     hex.slice(20, 32),
   ].join('-');
+}
+
+export interface CompactLocalSession {
+  id: string;
+  m: GameMode;
+  d: number;
+  sp: number;
+  sc: number;
+  ac: number | null;
+  rt: number | null;
+  di?: 1;
+  bl?: number;
+  bc?: number;
+  at: string;
+}
+
+export interface LocalProgressSnapshot {
+  /** User ID this progress belongs to */
+  u: string;
+  /** UTC YYYY-MM-DD date for `ts` */
+  dt: string;
+  /** Exact cumulative training seconds completed on `dt` */
+  ts: number;
+  /** Current streak days */
+  cs: number;
+  /** Longest streak days */
+  ls: number;
+  /** Last training date (YYYY-MM-DD) */
+  ld: string | null;
+  /** Recent sessions (capped to keep cookie well under 4 KB) */
+  s: CompactLocalSession[];
+}
+
+export function toCompactLocalSession(
+  s: TrainingSession
+): CompactLocalSession {
+  const compact: CompactLocalSession = {
+    id: s.id,
+    m: s.mode,
+    d: s.duration_seconds,
+    sp: s.speed_setting,
+    sc: s.score,
+    ac: s.accuracy_pct,
+    rt: s.avg_reaction_ms,
+    at: s.completed_at,
+  };
+  if (s.dichoptic_mode_used) compact.di = 1;
+  if (s.blink_count_total !== null) compact.bl = s.blink_count_total;
+  if (s.blink_completeness_pct !== null) compact.bc = s.blink_completeness_pct;
+  return compact;
+}
+
+export function fromCompactLocalSession(
+  userId: string,
+  c: CompactLocalSession
+): TrainingSession {
+  return {
+    id: c.id,
+    user_id: userId,
+    mode: c.m,
+    duration_seconds: c.d,
+    speed_setting: c.sp,
+    score: c.sc,
+    accuracy_pct: c.ac,
+    avg_reaction_ms: c.rt,
+    dichoptic_mode_used: Boolean(c.di),
+    max_prism_diopter: null,
+    arkit_enabled: false,
+    avg_viewing_distance_cm: null,
+    blink_count_total: c.bl ?? null,
+    blink_completeness_pct: c.bc ?? null,
+    completed_at: c.at,
+  };
+}
+
+export function signDevProgress(snapshot: LocalProgressSnapshot): string {
+  const body = Buffer.from(JSON.stringify(snapshot), 'utf-8').toString(
+    'base64url'
+  );
+  return `${body}.${sign(body)}`;
+}
+
+export function verifyDevProgress(
+  raw: string | undefined
+): LocalProgressSnapshot | null {
+  if (!raw) return null;
+  const dot = raw.lastIndexOf('.');
+  if (dot <= 0) return null;
+
+  const body = raw.slice(0, dot);
+  const sig = raw.slice(dot + 1);
+  const expected = sign(body);
+
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(body, 'base64url').toString('utf-8')
+    ) as Partial<LocalProgressSnapshot>;
+    if (!parsed.u || !parsed.dt || !Array.isArray(parsed.s)) return null;
+    return {
+      u: String(parsed.u),
+      dt: String(parsed.dt),
+      ts: Math.max(0, Number(parsed.ts ?? 0) || 0),
+      cs: Math.max(0, Number(parsed.cs ?? 0) || 0),
+      ls: Math.max(0, Number(parsed.ls ?? 0) || 0),
+      ld: parsed.ld ? String(parsed.ld) : null,
+      s: parsed.s.slice(0, 12),
+    };
+  } catch {
+    return null;
+  }
 }

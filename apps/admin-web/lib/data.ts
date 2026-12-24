@@ -3,13 +3,18 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import {
+  DEV_PROGRESS_COOKIE,
   DEV_SESSION_COOKIE,
   isSupabaseConfigured,
 } from '@/lib/env';
 import {
+  fromCompactLocalSession,
   getConfiguredOwnerPhone,
   ownerProfileIdForPhone,
+  toCompactLocalSession,
+  verifyDevProgress,
   verifyDevSession,
+  type LocalProgressSnapshot,
 } from '@/lib/dev-session';
 import { normalizePhoneE164 } from '@/lib/phone';
 import type { LocalDbSchema } from '@/lib/local-store';
@@ -102,13 +107,37 @@ export async function getCurrentSession(): Promise<CurrentSession | null> {
     );
     const isPro = hasActiveProLocal(db, profile.id);
 
+    // Overlay signed progress cookie so streaks stay consistent across
+    // ephemeral serverless instances.
+    let hydratedProfile = profile;
+    const progress = verifyDevProgress(
+      cookieStore.get(DEV_PROGRESS_COOKIE)?.value
+    );
+    if (progress && progress.u === profile.id) {
+      const useCookieStreak =
+        !profile.last_training_date ||
+        (progress.ld !== null && progress.ld >= profile.last_training_date);
+      hydratedProfile = {
+        ...profile,
+        current_streak_days: useCookieStreak
+          ? Math.max(profile.current_streak_days, progress.cs)
+          : profile.current_streak_days,
+        longest_streak_days: Math.max(profile.longest_streak_days, progress.ls),
+        last_training_date:
+          useCookieStreak && progress.ld
+            ? progress.ld
+            : profile.last_training_date,
+      };
+    }
+
     return {
       mode: 'local',
-      userId: profile.id,
-      profile,
+      userId: hydratedProfile.id,
+      profile: hydratedProfile,
       entitlements,
       isPro,
-      isSuperAdmin: profile.role === 'super_admin' && !profile.is_banned,
+      isSuperAdmin:
+        hydratedProfile.role === 'super_admin' && !hydratedProfile.is_banned,
     };
   }
 
@@ -674,12 +703,37 @@ export async function getConsumerDashboardData(
 
   if (!isSupabaseConfigured()) {
     const db = readLocalDb();
-    const sessions = db.training_sessions
-      .filter((s) => s.user_id === userId)
-      .sort((a, b) => b.completed_at.localeCompare(a.completed_at));
-    const todaySeconds = sessions
+    const dbSessions = db.training_sessions.filter((s) => s.user_id === userId);
+
+    // Merge signed cross-instance progress cookie (deduped by session id)
+    const cookieStore = await cookies();
+    const progress = verifyDevProgress(
+      cookieStore.get(DEV_PROGRESS_COOKIE)?.value
+    );
+    const byId = new Map<string, TrainingSession>();
+    for (const s of dbSessions) {
+      byId.set(s.id, s);
+    }
+    if (progress && progress.u === userId) {
+      for (const compact of progress.s) {
+        if (!byId.has(compact.id)) {
+          byId.set(compact.id, fromCompactLocalSession(userId, compact));
+        }
+      }
+    }
+
+    const sessions = Array.from(byId.values()).sort((a, b) =>
+      b.completed_at.localeCompare(a.completed_at)
+    );
+    const computedTodaySeconds = sessions
       .filter((s) => s.completed_at.slice(0, 10) === todayStr)
       .reduce((sum, s) => sum + s.duration_seconds, 0);
+    const cookieTodaySeconds =
+      progress && progress.u === userId && progress.dt === todayStr
+        ? progress.ts
+        : 0;
+    const todaySeconds = Math.max(computedTodaySeconds, cookieTodaySeconds);
+
     const comfortLogs = db.daily_comfort_logs
       .filter((c) => c.user_id === userId)
       .sort((a, b) => b.log_date.localeCompare(a.log_date))
@@ -732,12 +786,50 @@ export async function recordTrainingSessionData(
     blink_count_total?: number | null;
     blink_completeness_pct?: number | null;
   }
-): Promise<TrainingSession> {
+): Promise<{
+  record: TrainingSession;
+  progressSnapshot: LocalProgressSnapshot | null;
+}> {
   const clampedDuration = Math.min(3600, Math.max(1, Math.round(input.duration_seconds)));
   const now = new Date().toISOString();
 
   if (!isSupabaseConfigured()) {
     const db = readLocalDb();
+    const todayStr = now.slice(0, 10);
+
+    // Hydrate prior progress from signed cookie before applying the new
+    // session so streaks & today's total accumulate across serverless instances.
+    const cookieStore = await cookies();
+    const prior = verifyDevProgress(
+      cookieStore.get(DEV_PROGRESS_COOKIE)?.value
+    );
+    if (prior && prior.u === userId) {
+      const profile = db.profiles.find((p) => p.id === userId);
+      if (profile) {
+        if (
+          prior.ld &&
+          (!profile.last_training_date ||
+            prior.ld >= profile.last_training_date)
+        ) {
+          profile.current_streak_days = Math.max(
+            profile.current_streak_days,
+            prior.cs
+          );
+          profile.last_training_date = prior.ld;
+        }
+        profile.longest_streak_days = Math.max(
+          profile.longest_streak_days,
+          prior.ls
+        );
+      }
+      const existingIds = new Set(db.training_sessions.map((s) => s.id));
+      for (const compact of prior.s) {
+        if (!existingIds.has(compact.id)) {
+          db.training_sessions.push(fromCompactLocalSession(userId, compact));
+        }
+      }
+    }
+
     const record: TrainingSession = {
       id: crypto.randomUUID(),
       user_id: userId,
@@ -765,7 +857,30 @@ export async function recordTrainingSessionData(
     db.training_sessions.unshift(record);
     applyStreakUpdateLocal(db, userId, now);
     writeLocalDb(db);
-    return record;
+
+    const userSessions = db.training_sessions
+      .filter((s) => s.user_id === userId)
+      .sort((a, b) => b.completed_at.localeCompare(a.completed_at));
+    const computedTodaySeconds = userSessions
+      .filter((s) => s.completed_at.slice(0, 10) === todayStr)
+      .reduce((sum, s) => sum + s.duration_seconds, 0);
+    const priorTodaySeconds =
+      prior && prior.u === userId && prior.dt === todayStr
+        ? prior.ts + clampedDuration
+        : clampedDuration;
+    const updatedProfile = db.profiles.find((p) => p.id === userId);
+
+    const progressSnapshot: LocalProgressSnapshot = {
+      u: userId,
+      dt: todayStr,
+      ts: Math.max(computedTodaySeconds, priorTodaySeconds),
+      cs: updatedProfile?.current_streak_days ?? 1,
+      ls: updatedProfile?.longest_streak_days ?? 1,
+      ld: updatedProfile?.last_training_date ?? todayStr,
+      s: userSessions.slice(0, 12).map(toCompactLocalSession),
+    };
+
+    return { record, progressSnapshot };
   }
 
   const supabase = await createClient();
@@ -788,7 +903,7 @@ export async function recordTrainingSessionData(
     .single();
 
   if (error) throw new Error(error.message);
-  return data as TrainingSession;
+  return { record: data as TrainingSession, progressSnapshot: null };
 }
 
 export async function upsertComfortLogData(
@@ -915,6 +1030,7 @@ export async function deleteOwnAccountData(userId: string): Promise<void> {
 
     const cookieStore = await cookies();
     cookieStore.delete(DEV_SESSION_COOKIE);
+    cookieStore.delete(DEV_PROGRESS_COOKIE);
     return;
   }
 

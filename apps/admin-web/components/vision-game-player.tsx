@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   generateCamoBoard,
@@ -86,6 +87,7 @@ export default function VisionGamePlayer({
   autoStart = false,
   onSessionFinished,
 }: VisionGamePlayerProps) {
+  const router = useRouter();
   const spec = GAME_SPEC_MAP[mode];
 
   const defaultPreset =
@@ -450,6 +452,8 @@ export default function VisionGamePlayer({
     try {
       const res = await fetch('/api/sessions', {
         method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mode,
@@ -488,8 +492,73 @@ export default function VisionGamePlayer({
 
     setResult(summary);
     setSaving(false);
+    if (saved) {
+      router.refresh();
+    }
     onSessionFinished?.(summary);
-  }, [dichopticMode, mode, onSessionFinished, spec.maxDurationSeconds, speedMultiplier]);
+  }, [dichopticMode, mode, onSessionFinished, router, spec.maxDurationSeconds, speedMultiplier]);
+
+  // Keep latest values in refs so navigating away mid-game can still save partial progress
+  const phaseRef = useRef(phase);
+  const speedMultiplierRef = useRef(speedMultiplier);
+  const dichopticModeRef = useRef(dichopticMode);
+  phaseRef.current = phase;
+  speedMultiplierRef.current = speedMultiplier;
+  dichopticModeRef.current = dichopticMode;
+
+  useEffect(() => {
+    function savePartialProgressIfActive() {
+      if (phaseRef.current !== 'playing' || finishedRef.current) return;
+      const elapsedSeconds = Math.min(
+        spec.maxDurationSeconds,
+        Math.round((Date.now() - startedAtRef.current) / 1000)
+      );
+      if (elapsedSeconds < 3) return;
+      finishedRef.current = true;
+
+      const s = statsRef.current;
+      const isBlink = mode === 'squeeze_blink';
+      const isFocus = mode === 'focus_20_20_20';
+      const finalScore = isBlink
+        ? s.blinkCount
+        : isFocus
+          ? elapsedSeconds
+          : s.score;
+      const accuracyPct =
+        isBlink || isFocus
+          ? 100
+          : s.attempts > 0
+            ? Number(((s.hits / s.attempts) * 100).toFixed(1))
+            : null;
+      const avgReactionMs =
+        s.reactionCount > 0 ? Math.round(s.reactionSumMs / s.reactionCount) : null;
+
+      void fetch('/api/sessions', {
+        method: 'POST',
+        keepalive: true,
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode,
+          duration_seconds: elapsedSeconds,
+          speed_setting: speedMultiplierRef.current,
+          score: finalScore,
+          accuracy_pct: accuracyPct,
+          avg_reaction_ms: avgReactionMs,
+          dichoptic_mode_used: mode === 'depth_3d' && dichopticModeRef.current,
+          blink_count_total: isBlink ? s.blinkCount : null,
+          blink_completeness_pct: isBlink ? 95 : null,
+        }),
+      }).catch(() => undefined);
+    }
+
+    window.addEventListener('pagehide', savePartialProgressIfActive);
+    return () => {
+      window.removeEventListener('pagehide', savePartialProgressIfActive);
+      savePartialProgressIfActive();
+    };
+  }, [mode, spec.maxDurationSeconds]);
 
   const startDrill = useCallback(() => {
     finishedRef.current = false;
@@ -1070,9 +1139,9 @@ export default function VisionGamePlayer({
               <button
                 type="button"
                 onClick={() => void finishSession()}
-                className="rounded-full border border-white/[0.12] bg-slate-950/80 px-4 py-1.5 font-medium text-slate-200 hover:border-teal-400/50 hover:text-white transition"
+                className="rounded-full border border-teal-400/40 bg-teal-500/15 px-4 py-1.5 font-semibold text-teal-200 hover:bg-teal-500/25 hover:border-teal-300/60 hover:text-white transition"
               >
-                Finish &amp; Save
+                Finish &amp; Save Progress
               </button>
             </div>
 
@@ -2440,12 +2509,15 @@ export default function VisionGamePlayer({
               >
                 Play Again
               </button>
-              <Link
-                href="/"
+              <button
+                type="button"
+                onClick={() => {
+                  window.location.assign('/');
+                }}
                 className="rounded-full border border-white/[0.1] bg-slate-900/70 px-5 py-2.5 text-sm text-slate-200 hover:bg-slate-800 transition"
               >
                 Back to Workouts
-              </Link>
+              </button>
               {result.guest && (
                 <Link
                   href="/login"

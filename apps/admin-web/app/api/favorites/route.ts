@@ -9,6 +9,7 @@ import {
 import { DEV_FAVORITES_COOKIE, isSupabaseConfigured } from '@/lib/env';
 import { GAME_SPEC_MAP, type PlayableMode } from '@/lib/games';
 import { readLocalDb, writeLocalDb } from '@/lib/local-store';
+import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +33,28 @@ export async function GET() {
     );
   }
 
+  if (isSupabaseConfigured()) {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from('user_favorites')
+      .select('game_mode')
+      .eq('user_id', session.userId)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      return NextResponse.json(
+        { favorites: [], error: error.message },
+        { status: 500, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
+    const modes = (data ?? []).map((r: { game_mode: string }) => r.game_mode);
+    return NextResponse.json(
+      { favorites: sanitizeFavorites(modes) },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
   const cookieStore = await cookies();
   const fromCookie = verifyDevFavorites(
     cookieStore.get(DEV_FAVORITES_COOKIE)?.value
@@ -43,17 +66,10 @@ export async function GET() {
     );
   }
 
-  if (!isSupabaseConfigured()) {
-    const db = readLocalDb();
-    const saved = db.user_favorites?.[session.userId] ?? [];
-    return NextResponse.json(
-      { favorites: sanitizeFavorites(saved) },
-      { headers: { 'Cache-Control': 'no-store' } }
-    );
-  }
-
+  const db = readLocalDb();
+  const saved = db.user_favorites?.[session.userId] ?? [];
   return NextResponse.json(
-    { favorites: [] },
+    { favorites: sanitizeFavorites(saved) },
     { headers: { 'Cache-Control': 'no-store' } }
   );
 }
@@ -72,12 +88,46 @@ export async function POST(request: Request) {
   };
   const favorites = sanitizeFavorites(body.favorites);
 
-  if (!isSupabaseConfigured()) {
-    const db = readLocalDb();
-    if (!db.user_favorites) db.user_favorites = {};
-    db.user_favorites[session.userId] = favorites;
-    writeLocalDb(db);
+  if (isSupabaseConfigured()) {
+    const supabase = await createClient();
+    const { data: existing } = await supabase
+      .from('user_favorites')
+      .select('game_mode')
+      .eq('user_id', session.userId);
+
+    const existingSet = new Set(
+      (existing ?? []).map((r: { game_mode: string }) => r.game_mode)
+    );
+    const desiredSet = new Set<string>(favorites);
+
+    const toDelete = Array.from(existingSet).filter((m) => !desiredSet.has(m));
+    const toInsert = favorites
+      .filter((m) => !existingSet.has(m))
+      .map((game_mode) => ({ user_id: session.userId, game_mode }));
+
+    if (toDelete.length > 0) {
+      await supabase
+        .from('user_favorites')
+        .delete()
+        .eq('user_id', session.userId)
+        .in('game_mode', toDelete);
+    }
+    if (toInsert.length > 0) {
+      await supabase
+        .from('user_favorites')
+        .upsert(toInsert, { onConflict: 'user_id,game_mode' });
+    }
+
+    return NextResponse.json(
+      { ok: true, favorites, persisted: 'supabase' },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   }
+
+  const db = readLocalDb();
+  if (!db.user_favorites) db.user_favorites = {};
+  db.user_favorites[session.userId] = favorites;
+  writeLocalDb(db);
 
   const response = NextResponse.json(
     { ok: true, favorites, persisted: 'server' },

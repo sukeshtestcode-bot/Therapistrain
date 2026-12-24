@@ -28,7 +28,7 @@ export async function GET() {
       ok: true,
       commit: (process.env.VERCEL_GIT_COMMIT_SHA ?? 'unknown').slice(0, 7),
       environment: process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? 'unknown',
-      authMode: supabase ? 'supabase_phone_otp' : 'local_owner_and_pin',
+      authMode: supabase ? 'supabase_email_password' : 'local_owner_and_pin',
       ownerLogin: {
         phoneConfigured: Boolean(ownerConfig.phone),
         codeConfigured: Boolean(ownerConfig.otp),

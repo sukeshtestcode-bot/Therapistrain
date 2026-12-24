@@ -169,7 +169,22 @@ export async function getCurrentSession(): Promise<CurrentSession | null> {
     .select('*')
     .eq('user_id', user.id);
 
-  const typedProfile = profile as Profile;
+  const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+  const rawProfile = profile as Profile;
+  const typedProfile: Profile = {
+    ...rawProfile,
+    email: user.email ?? rawProfile.email ?? null,
+    display_name:
+      rawProfile.display_name ||
+      (typeof meta.display_name === 'string' && meta.display_name.trim()
+        ? meta.display_name.trim()
+        : null),
+    phone_number:
+      rawProfile.phone_number ||
+      (typeof meta.phone_number === 'string' && meta.phone_number.trim()
+        ? meta.phone_number.trim()
+        : null),
+  };
   const typedEntitlements = (entitlements ?? []) as UserEntitlement[];
   const now = Date.now();
   const hasActiveEntitlement = typedEntitlements.some(
@@ -700,18 +715,26 @@ export async function getUserFavorites(
   userId: string | null
 ): Promise<string[]> {
   if (!userId) return [];
-  const cookieStore = await cookies();
-  const fromCookie = verifyDevFavorites(
-    cookieStore.get(DEV_FAVORITES_COOKIE)?.value
-  );
-  if (fromCookie && fromCookie.u === userId) {
-    return fromCookie.m;
-  }
   if (!isSupabaseConfigured()) {
+    const cookieStore = await cookies();
+    const fromCookie = verifyDevFavorites(
+      cookieStore.get(DEV_FAVORITES_COOKIE)?.value
+    );
+    if (fromCookie && fromCookie.u === userId) {
+      return fromCookie.m;
+    }
     const db = readLocalDb();
     return db.user_favorites?.[userId] ?? [];
   }
-  return [];
+
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('user_favorites')
+    .select('game_mode')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  return (data ?? []).map((row: { game_mode: string }) => row.game_mode);
 }
 
 export async function getConsumerDashboardData(

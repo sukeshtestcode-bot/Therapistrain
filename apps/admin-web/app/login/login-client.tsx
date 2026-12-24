@@ -116,7 +116,12 @@ export default function LoginClient({
       if (error) {
         setLoading(false);
         setIsError(true);
-        setMessage(error.message);
+        const msgLower = error.message.toLowerCase();
+        setMessage(
+          msgLower.includes('email not confirmed')
+            ? 'Your email is not confirmed yet. Click the confirmation link in your inbox (or turn off "Confirm email" in Supabase Auth settings), then sign in.'
+            : error.message
+        );
         return;
       }
 
@@ -232,11 +237,29 @@ export default function LoginClient({
       if (error) {
         setLoading(false);
         setIsError(true);
-        setMessage(error.message);
+        const msgLower = error.message.toLowerCase();
+        setMessage(
+          msgLower.includes('email not confirmed')
+            ? 'Your email is not confirmed yet. Click the confirmation link in your inbox (or turn off "Confirm email" in Supabase Auth settings), then sign in.'
+            : error.message
+        );
         return;
       }
 
       if (data.session) {
+        // Persist display name, optional phone, and wellness acknowledgement to shared Supabase profile
+        if (data.user?.id) {
+          await supabase
+            .from('profiles')
+            .update({
+              display_name: trimmedName,
+              ...(normalizedOptionalPhone
+                ? { phone_number: normalizedOptionalPhone }
+                : {}),
+              wellness_disclaimer_accepted_at: new Date().toISOString(),
+            })
+            .eq('id', data.user.id);
+        }
         setMessage('Account created! Opening TherapiStrain...');
         window.location.replace(resolveRedirectTarget('free_user'));
         return;

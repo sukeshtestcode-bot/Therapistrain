@@ -765,6 +765,23 @@ struct SettingsTabView: View {
                         if let phone = appState.phoneNumber, !phone.isEmpty {
                             LabeledContent("Phone", value: phone)
                         }
+                        Button {
+                            Task { await appState.syncFromSupabase() }
+                        } label: {
+                            HStack {
+                                Label(
+                                    appState.isSyncingCloud ? "Syncing with Cloud..." : "Sync Cloud Data Now",
+                                    systemImage: "arrow.triangle.2.circlepath"
+                                )
+                                Spacer()
+                                if let synced = appState.lastSyncedAt {
+                                    Text(synced.formatted(date: .omitted, time: .shortened))
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .disabled(appState.isSyncingCloud)
                         Button("Compare & Manage Pro Plans") { appState.showPaywallSheet = true }
                         Button("Sign Out", role: .destructive) { appState.signOut() }
                     } else {

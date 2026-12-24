@@ -8,13 +8,12 @@ import {
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
-
-  if (!request.nextUrl.pathname.startsWith('/admin')) {
-    return response;
-  }
+  const isAdminRoute = request.nextUrl.pathname.startsWith('/admin');
 
   // Local Dev Mode (when Supabase credentials are not configured)
   if (!isSupabaseConfigured()) {
+    if (!isAdminRoute) return response;
+
     const rawCookie = request.cookies.get(DEV_SESSION_COOKIE)?.value;
     const session = decodeDevSession(rawCookie);
 
@@ -33,7 +32,8 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
-  // Production / Supabase Connected Mode
+  // Production / Supabase Connected Mode:
+  // Refresh auth cookies on every request so Web stays seamlessly synced with Supabase Auth.
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -65,6 +65,10 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
+  if (!isAdminRoute) {
+    return response;
+  }
+
   if (!user) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('next', request.nextUrl.pathname);
@@ -87,5 +91,7 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/admin/:path*'],
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|icon.svg|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+  ],
 };

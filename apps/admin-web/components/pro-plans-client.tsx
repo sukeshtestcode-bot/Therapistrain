@@ -311,9 +311,7 @@ export default function ProPlansClient({
                         ? 'Activating...'
                         : !isSignedIn
                           ? `Sign In to Choose ${tier.name}`
-                          : supabaseConfigured
-                            ? `Choose ${tier.name}`
-                            : `Activate ${tier.name} (Dev Preview)`}
+                          : `Choose ${tier.name}`}
                     </button>
                   )}
                 </div>

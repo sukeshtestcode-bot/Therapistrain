@@ -27,6 +27,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
   }
 
+  if (process.env.NODE_ENV !== 'development' && !session.isSuperAdmin) {
+    return NextResponse.json(
+      {
+        error:
+          'Upgrade to TherapiStrain Pro inside the iOS app via Apple In-App Purchase (StoreKit 2) or Stripe Web Checkout.',
+      },
+      { status: 403 }
+    );
+  }
+
   const body = (await request.json().catch(() => ({}))) as {
     plan_tier?: string;
   };

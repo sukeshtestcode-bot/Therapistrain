@@ -171,9 +171,23 @@ export default async function ConsumerShell({
         {children}
       </main>
 
-      <footer className="border-t border-white/[0.06] py-6 text-center text-[11px] text-slate-500 px-4">
-        TherapiStrain — General wellness &amp; eye-ergonomics training for visual
-        comfort, reaction speed, and healthy blink habits. Not a medical device.
+      <footer className="border-t border-white/[0.06] py-6 text-center text-[11px] text-slate-500 px-4 space-y-2">
+        <p>
+          TherapiStrain — General wellness &amp; eye-ergonomics training for
+          visual comfort, reaction speed, and healthy blink habits. Not a
+          medical device.
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-4 text-slate-400">
+          <Link href="/privacy" className="hover:text-teal-300 transition">
+            Privacy Policy
+          </Link>
+          <Link href="/terms" className="hover:text-teal-300 transition">
+            Terms &amp; Wellness Notice
+          </Link>
+          <Link href="/support" className="hover:text-teal-300 transition">
+            Support
+          </Link>
+        </div>
       </footer>
     </div>
   );

@@ -1,0 +1,78 @@
+{
+  "identifier" : "F9B2C3D4-E5F6-47A8-9B0C-1D2E3F4A5B6C",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "49.99",
+      "familyShareable" : false,
+      "internalID" : "TS_LIFETIME_01",
+      "localizations" : [
+        {
+          "description" : "One-time lifetime unlock of all TherapiStrain Pro dynamic vision, binocular, and color-contrast drills.",
+          "displayName" : "TherapiStrain Pro Lifetime",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "pro_lifetime",
+      "referenceName" : "Pro Lifetime",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_locale" : "en_US",
+    "_storefront" : "USA"
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "TS_PRO_GROUP",
+      "localizations" : [
+
+      ],
+      "name" : "TherapiStrain Pro",
+      "subscriptions" : [
+        {
+          "displayPrice" : "14.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "TS_QUARTERLY_01",
+          "localizations" : [
+            {
+              "description" : "Full access to all Pro vision & color drills and Details of Vision research library.",
+              "displayName" : "TherapiStrain Pro Quarterly",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "pro_quarterly",
+          "recurringSubscriptionPeriod" : "P3M",
+          "referenceName" : "Pro Quarterly",
+          "subscriptionGroupID" : "TS_PRO_GROUP",
+          "type" : "RecurringSubscription"
+        },
+        {
+          "displayPrice" : "39.99",
+          "familyShareable" : false,
+          "groupNumber" : 2,
+          "internalID" : "TS_YEARLY_01",
+          "localizations" : [
+            {
+              "description" : "Best value annual unlock for all Pro vision & color drills plus Pro Reflex 1.7x speed.",
+              "displayName" : "TherapiStrain Pro Yearly",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "pro_yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Pro Yearly",
+          "subscriptionGroupID" : "TS_PRO_GROUP",
+          "type" : "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

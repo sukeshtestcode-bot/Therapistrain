@@ -848,12 +848,306 @@ struct ProComparisonItem: Identifiable {
     let proValue: String
 
     static let rows: [ProComparisonItem] = [
-        ProComparisonItem(feature: "Regular Dynamic Vision Drills", freeValue: "12 Drills", proValue: "All 12 + 4 Pro Core"),
-        ProComparisonItem(feature: "Color Vision / CVD Drills", freeValue: "2 Starter", proValue: "All 5 (incl. Tritan & Sort)"),
-        ProComparisonItem(feature: "Speed Presets", freeValue: "Up to 1.35×", proValue: "Pro Reflex 1.7×"),
-        ProComparisonItem(feature: "Weekly Therapy Plan Builder", freeValue: "Included", proValue: "Full + Pro Drills"),
-        ProComparisonItem(feature: "Voice Coach & Spa Audio", freeValue: "Included", proValue: "Included"),
-        ProComparisonItem(feature: "Details of Vision Research", freeValue: "5 Guides", proValue: "Full Pro Research Library"),
+        ProComparisonItem(feature: "Dynamic Vision Games", freeValue: "12 Core", proValue: "12 Core + 4 Pro"),
+        ProComparisonItem(feature: "Color Blindness & Hue Suite", freeValue: "2 Starter", proValue: "All 5 (+ Tritan & Sort)"),
+        ProComparisonItem(feature: "Guided Coaching Recordings", freeValue: "Locked", proValue: "All 3 Workshops"),
+        ProComparisonItem(feature: "In-App Vision Science Videos", freeValue: "4 Lessons", proValue: "All 6 (+ Pro Binocular)"),
+        ProComparisonItem(feature: "Speed & Reflex Presets", freeValue: "Up to 1.35×", proValue: "Pro Reflex 1.7×"),
+        ProComparisonItem(feature: "Weekly Vision Plan Builder", freeValue: "Free Drills", proValue: "Full + Pro Drills"),
+        ProComparisonItem(feature: "Details of Vision Research", freeValue: "5 Guides", proValue: "Full Pro Library"),
         ProComparisonItem(feature: "On-Device ARKit Coach", freeValue: "Included", proValue: "Included (Zero Video)"),
     ]
+}
+
+struct ProPlanOption: Identifiable {
+    let id: String // matches StoreKit productID
+    let name: String
+    let badge: String?
+    let fallbackPrice: String
+    let cadence: String
+    let sublabel: String
+    let isPopular: Bool
+    let highlights: [String]
+
+    static let tiers: [ProPlanOption] = [
+        ProPlanOption(
+            id: AppConfig.productQuarterly,
+            name: "Pro Quarterly",
+            badge: nil,
+            fallbackPrice: "$14.99",
+            cadence: "/ 3 months",
+            sublabel: "~$5.00/mo · Flexible seasonal access",
+            isPopular: false,
+            highlights: [
+                "All 7 Pro-exclusive dynamic & color-contrast drills",
+                "Full Details of Vision research library & Pro videos",
+                "All 3 guided coaching audio recordings",
+                "Pro Reflex (1.7×) elite training speed",
+            ]
+        ),
+        ProPlanOption(
+            id: AppConfig.productYearly,
+            name: "Pro Yearly",
+            badge: "MOST POPULAR · SAVE 33%",
+            fallbackPrice: "$39.99",
+            cadence: "/ year",
+            sublabel: "~$3.33/mo · Billed annually via Apple",
+            isPopular: true,
+            highlights: [
+                "Everything in Pro Quarterly for 12 full months",
+                "Full 7-day Weekly Plan templates with Pro drills",
+                "Complete Chromatic Gradient & Tritan color suite",
+                "Cross-device cloud sync across iOS & Web",
+            ]
+        ),
+        ProPlanOption(
+            id: AppConfig.productLifetime,
+            name: "Pro Lifetime",
+            badge: "BEST LONG-TERM VALUE",
+            fallbackPrice: "$49.99",
+            cadence: "one-time",
+            sublabel: "Pay once · Permanent Pro access forever",
+            isPopular: false,
+            highlights: [
+                "Permanent unlock — zero recurring renewals",
+                "All current & future Pro vision & color drills",
+                "Lifetime access to coaching recordings & videos",
+                "Unified sync across iPhone, iPad & Web",
+            ]
+        ),
+    ]
+}
+
+struct CoachingRecordingItem: Identifiable {
+    let id: String
+    let title: String
+    let durationLabel: String
+    let category: String
+    let summary: String
+    let scriptSteps: [String]
+
+    static let library: [CoachingRecordingItem] = [
+        CoachingRecordingItem(
+            id: "rec-fatigue-reset",
+            title: "5-Minute Deep Eye-Fatigue Reset",
+            durationLabel: "5:00",
+            category: "Ergonomics Audio",
+            summary: "Calm voice-paced far-gaze, shoulder release, and gentle eyelid rest designed for post-meeting screen recovery.",
+            scriptSteps: [
+                "Sit back comfortably from your screen, drop your shoulders, and take a slow deep breath in through your nose.",
+                "Let your gaze drift past your device to an object at least twenty feet away. Notice the soft edges without squinting.",
+                "Now close your eyes gently and let your eyelids feel warm and completely relaxed for five calm breaths.",
+                "Slowly open your eyes, blink three full relaxed blinks, and notice how much lighter your focus feels."
+            ]
+        ),
+        CoachingRecordingItem(
+            id: "rec-blink-mechanics",
+            title: "Complete Blink Mechanics & Tear-Film Workshop",
+            durationLabel: "8:20",
+            category: "Blink Science Audio",
+            summary: "Step-by-step coaching walkthrough on replacing partial screen blinks with relaxed, complete lid closure habits.",
+            scriptSteps: [
+                "During intense screen focus, most blinks stop halfway down, leaving the lower cornea exposed to dry air.",
+                "Close your eyes smoothly until upper and lower lashes meet gently. Pause for two calm seconds.",
+                "Add a feather-light squeeze to support natural tear-oil spread, then relax your lids completely.",
+                "Open your eyes softly and repeat this relaxed cadence whenever you switch tasks or finish a meeting."
+            ]
+        ),
+        CoachingRecordingItem(
+            id: "rec-color-ergonomics",
+            title: "Screen Contrast, Lighting & Workspace Setup",
+            durationLabel: "11:45",
+            category: "Workspace Audio",
+            summary: "Practical guide to ambient desk lighting, monitor distance ergonomics, and high-clarity color setups for all-day comfort.",
+            scriptSteps: [
+                "Position your primary screen roughly an arm's length away, with the top edge slightly below eye level.",
+                "Balance your screen brightness to match the wall behind it—never let your display feel like a bright lamp in a dark room.",
+                "Tilt monitors slightly to eliminate overhead ceiling glare and keep text contrast crisp and effortless to scan.",
+                "Pair comfortable posture with a 3-minute TherapiStrain eye yoga reset every afternoon."
+            ]
+        ),
+    ]
+}
+
+struct VisionVideoChapter: Identifiable {
+    let id = UUID()
+    let heading: String
+    let caption: String
+}
+
+struct VisionVideoLesson: Identifiable {
+    let id: String
+    let title: String
+    let category: String
+    let durationLabel: String
+    let isProOnly: Bool
+    let accent: Color
+    let summary: String
+    let chapters: [VisionVideoChapter]
+
+    static let library: [VisionVideoLesson] = [
+        VisionVideoLesson(
+            id: "light_journey",
+            title: "How Light Enters the Eye & Forms Vision",
+            category: "Eye Anatomy",
+            durationLabel: "0:36",
+            isProOnly: false,
+            accent: TSTheme.cyan,
+            summary: "Watch incoming light rays bend through the cornea and crystalline lens onto the fovea and travel along the optic nerve.",
+            chapters: [
+                VisionVideoChapter(heading: "1. Cornea & Pupil Entry", caption: "Incoming light passes through the crystal-clear cornea, which provides about 70% of the eye's focusing bend."),
+                VisionVideoChapter(heading: "2. Crystalline Lens Fine-Focus", caption: "Behind the iris, the flexible crystalline lens fine-tunes light rays so they converge accurately."),
+                VisionVideoChapter(heading: "3. Retina & Fovea Projection", caption: "Focused light lands on the macula and fovea, activating millions of light-sensing rod and cone cells."),
+                VisionVideoChapter(heading: "4. Optic Nerve to Visual Cortex", caption: "Photoreceptors convert light into rapid neural signals traveling along 1.2 million optic nerve fibers to the brain."),
+            ]
+        ),
+        VisionVideoLesson(
+            id: "ciliary_20_20_20",
+            title: "How the 20-20-20 Rule Relaxes Focus",
+            category: "Ergonomics",
+            durationLabel: "0:32",
+            isProOnly: false,
+            accent: TSTheme.emerald,
+            summary: "See how near screens keep your ciliary muscle contracted and how gazing 20+ feet away releases accommodative fatigue.",
+            chapters: [
+                VisionVideoChapter(heading: "1. Prolonged Near Screen Focus", caption: "Looking closely at phones or laptops keeps the internal ciliary muscle continuously contracted."),
+                VisionVideoChapter(heading: "2. Accommodative Fatigue Builds", caption: "Hours of uninterrupted near focus create tired, heavy eyes and sluggish distance refocusing."),
+                VisionVideoChapter(heading: "3. Shift Gaze 20+ Feet Away", caption: "Looking at a distant object relaxes the ciliary ring, allowing the crystalline lens to gently flatten."),
+                VisionVideoChapter(heading: "4. Reset Complete in 20 Seconds", caption: "A 20-second far-gaze break every 20 minutes restores visual comfort across heavy screen days."),
+            ]
+        ),
+        VisionVideoLesson(
+            id: "tear_film_blink",
+            title: "The 3-Layer Tear Film & Complete Blinking",
+            category: "Blink Science",
+            durationLabel: "0:32",
+            isProOnly: false,
+            accent: TSTheme.teal,
+            summary: "Visual walkthrough comparing incomplete screen blinks versus full squeeze-blinks spreading protective oils across the cornea.",
+            chapters: [
+                VisionVideoChapter(heading: "1. Three Microscopic Tear Layers", caption: "Your cornea stays smooth thanks to inner mucin, middle aqueous moisture, and an outer lipid oil seal."),
+                VisionVideoChapter(heading: "2. Partial Screen Blinking", caption: "Screen focus drops blink frequency by half and causes partial blinks that leave the lower cornea dry."),
+                VisionVideoChapter(heading: "3. Gentle Complete Squeeze-Blink", caption: "Full upper-to-lower lid closure expresses protective meibomian oils evenly across the ocular surface."),
+                VisionVideoChapter(heading: "4. Restored Optical Clarity", caption: "A fresh, even tear film lowers glare scatter and improves end-of-day screen comfort."),
+            ]
+        ),
+        VisionVideoLesson(
+            id: "extraocular_motion",
+            title: "6 Extraocular Muscles: Saccades & Pursuit",
+            category: "Eye Movement",
+            durationLabel: "0:36",
+            isProOnly: false,
+            accent: TSTheme.violet,
+            summary: "Observe how your four rectus and two oblique muscles coordinate smooth pursuit tracking and crisp saccadic jumps.",
+            chapters: [
+                VisionVideoChapter(heading: "1. Six Precision Steering Muscles", caption: "Four rectus and two oblique muscles work in balanced agonist-antagonist pairs to steer each eye."),
+                VisionVideoChapter(heading: "2. Smooth Pursuit Tracking", caption: "During Zig-Zag and Infinity Flow, both eyes glide continuously to keep moving targets locked on the fovea."),
+                VisionVideoChapter(heading: "3. High-Speed Saccadic Jumps", caption: "Teleportation and Clock Sweep exercise rapid ballistic gaze shifts across your full visual field."),
+                VisionVideoChapter(heading: "4. Balanced Ocular Mobility", caption: "Short daily eye yoga movements relieve the stiff tunnel-gaze posture of multi-hour monitor work."),
+            ]
+        ),
+        VisionVideoLesson(
+            id: "color_cones",
+            title: "L, M & S Cones: Protan, Deutan & Tritan Axes",
+            category: "Pro Color Science",
+            durationLabel: "0:36",
+            isProOnly: true,
+            accent: TSTheme.amber,
+            summary: "Explore how red, green, and blue cone receptors compare wavelengths across classic color-contrast axes.",
+            chapters: [
+                VisionVideoChapter(heading: "1. Trichromatic Cone Mosaic", caption: "Long (L), Medium (M), and Short (S) cones in the central fovea encode millions of color shades."),
+                VisionVideoChapter(heading: "2. Red–Green Opponent Channel", caption: "Protan and Deutan variations narrow separation between overlapping L and M wavelength responses."),
+                VisionVideoChapter(heading: "3. Blue–Yellow Tritan Channel", caption: "S-cone sensitivity shapes subtle blue-yellow and violet-teal contrast across low-light displays."),
+                VisionVideoChapter(heading: "4. Chromatic Contrast Practice", caption: "Dot plates, hue grids, and gradient sorting offer engaging wellness awareness—not clinical diagnosis."),
+            ]
+        ),
+        VisionVideoLesson(
+            id: "binocular_fusion",
+            title: "Binocular Eye Teaming & Depth Fusion",
+            category: "Pro Binocular",
+            durationLabel: "0:36",
+            isProOnly: true,
+            accent: TSTheme.rose,
+            summary: "See how left and right retinal images merge in the visual cortex during convergence, divergence, and dichoptic orbits.",
+            chapters: [
+                VisionVideoChapter(heading: "1. Dual-Eye Alignment", caption: "Comfortable single vision requires both eyes to aim at the exact same point in three-dimensional space."),
+                VisionVideoChapter(heading: "2. Vergence Near-Far Transitions", caption: "Eyes smoothly turn slightly inward for near screens and relax outward for distant scenery."),
+                VisionVideoChapter(heading: "3. Dichoptic Channel Separation", caption: "Tracking separate crimson and cyan orbits trains calm simultaneous dual-eye attention."),
+                VisionVideoChapter(heading: "4. Sustainable Visual Endurance", caption: "Pairing binocular timing drills with 20-20-20 breaks promotes effortless all-day screen comfort."),
+            ]
+        ),
+    ]
+}
+
+struct WeeklyPlanPresetTemplate: Identifiable {
+    let id: String
+    let name: String
+    let tagline: String
+    let accent: Color
+    let days: [WeekdaySlot: [String]]
+
+    static func templates(isPro: Bool) -> [WeeklyPlanPresetTemplate] {
+        [
+            WeeklyPlanPresetTemplate(
+                id: "screen_comfort",
+                name: "Heavy Screen Comfort",
+                tagline: "Fatigue relief, figure-8 flow, blink cadence & 20-20-20 resets",
+                accent: TSTheme.teal,
+                days: [
+                    .mon: ["infinity_track", "squeeze_blink", "focus_20_20_20"],
+                    .tue: ["peripheral", "depth_3d", "squeeze_blink"],
+                    .wed: ["focus_pulse", "zigzag", "focus_20_20_20"],
+                    .thu: ["clock_sweep", "squeeze_blink", "focus_20_20_20"],
+                    .fri: ["infinity_track", "tile", "squeeze_blink"],
+                    .sat: ["squeeze_blink", "focus_20_20_20"],
+                    .sun: [],
+                ]
+            ),
+            WeeklyPlanPresetTemplate(
+                id: "dynamic_agility",
+                name: "Dynamic Agility & Reflex",
+                tagline: "High-tempo saccades, clock sweeps, falling stars & mirror speed",
+                accent: TSTheme.amber,
+                days: [
+                    .mon: ["teleportation", "clock_sweep", "reflex_catcher"],
+                    .tue: ["zigzag", "mirror_match", "mot_skills"],
+                    .wed: [isPro ? "stroop_reflex" : "flash_memory", "peripheral", "squeeze_blink"],
+                    .thu: ["clock_sweep", "reflex_catcher", "depth_3d"],
+                    .fri: [isPro ? "quantum_sequence" : "tile", "infinity_track", "teleportation"],
+                    .sat: ["mot_skills", "squeeze_blink"],
+                    .sun: [],
+                ]
+            ),
+            WeeklyPlanPresetTemplate(
+                id: "balanced_wellness",
+                name: "Balanced 7-Day Plan",
+                tagline: "Well-rounded mix of dynamic tracking, memory & blink comfort",
+                accent: TSTheme.emerald,
+                days: [
+                    .mon: ["teleportation", "infinity_track", "squeeze_blink"],
+                    .tue: ["peripheral", "tile", "focus_20_20_20"],
+                    .wed: ["clock_sweep", "focus_pulse", "squeeze_blink"],
+                    .thu: ["zigzag", "flash_memory", "focus_20_20_20"],
+                    .fri: ["reflex_catcher", "mirror_match", "squeeze_blink"],
+                    .sat: ["depth_3d", "mot_skills"],
+                    .sun: [],
+                ]
+            ),
+            WeeklyPlanPresetTemplate(
+                id: "color_focus",
+                name: "Color Contrast & Hue",
+                tagline: "Chromatic dot plates, hue contrast & smooth tracking",
+                accent: TSTheme.rose,
+                days: [
+                    .mon: ["ishihara_plate", "hue_odd_one", "squeeze_blink"],
+                    .tue: [isPro ? "spectrum_sort" : "focus_pulse", "infinity_track"],
+                    .wed: ["hue_odd_one", "clock_sweep", "focus_20_20_20"],
+                    .thu: [isPro ? "tritan_pulse" : "ishihara_plate", "peripheral"],
+                    .fri: [isPro ? "camo_shapes" : "mirror_match", "squeeze_blink"],
+                    .sat: ["ishihara_plate", "focus_20_20_20"],
+                    .sun: [],
+                ]
+            ),
+        ]
+    }
 }

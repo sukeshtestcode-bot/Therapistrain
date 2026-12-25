@@ -183,6 +183,43 @@ struct PlanAndComfortTabView: View {
             }
             .padding(18)
             .tsGlassCard(cornerRadius: 24, accent: TSTheme.teal)
+
+            // 4 Curated 7-Day Weekly Plan Templates (matching Web /plan)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("CURATED 7-DAY TEMPLATES")
+                    .font(.caption2.bold())
+                    .tracking(1.0)
+                    .foregroundStyle(.secondary)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(WeeklyPlanPresetTemplate.templates(isPro: appState.isPro)) { tpl in
+                            Button {
+                                appState.applyWeeklyTemplate(tpl)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(tpl.name)
+                                        .font(.caption.bold())
+                                        .foregroundStyle(.white)
+                                    Text(tpl.tagline)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                    Text("Apply Plan →")
+                                        .font(.caption2.bold())
+                                        .foregroundStyle(tpl.accent)
+                                        .padding(.top, 2)
+                                }
+                                .frame(width: 190, alignment: .leading)
+                                .padding(13)
+                                .tsGlassCard(cornerRadius: 18, accent: tpl.accent.opacity(0.6))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -535,6 +572,9 @@ struct DetailsOfVisionTabView: View {
                         .padding(18)
                         .tsGlassCard(cornerRadius: 24, accent: selectedPart.accent)
 
+                        // Playable In-App Vision Science Videos (6 Animated Lessons)
+                        InAppVisionVideosSection()
+
                         // Research Library Search & Category Chips
                         VStack(alignment: .leading, spacing: 12) {
                             Text("PEER-REVIEWED RESEARCH & GUIDES")
@@ -846,39 +886,238 @@ struct SettingsTabView: View {
 }
 
 // ============================================================================
-// 5. PRO COMPARISON & STOREKIT 2 PAYWALL SHEET
+// 5. PRO COMPARISON, STOREKIT 2 BUY PLANS & GUIDED COACHING RECORDINGS SHEET
 // ============================================================================
 
 struct ProPaywallSheetView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
 
+    @State private var selectedPlanID: String = AppConfig.productYearly
+    @State private var playingRecordingID: String? = nil
+    @State private var recordingStepIndex: Int = 0
+
     var body: some View {
         NavigationStack {
             ZStack {
                 TSBackgroundView()
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 18) {
+                    VStack(spacing: 20) {
+                        // Hero Header
                         VStack(spacing: 8) {
-                            Image(systemName: "crown.fill")
-                                .font(.system(size: 38))
-                                .foregroundStyle(TSTheme.amber)
-                            Text("TherapiStrain Pro")
-                                .font(.title.bold())
+                            HStack(spacing: 6) {
+                                Image(systemName: "crown.fill")
+                                    .foregroundStyle(TSTheme.amber)
+                                Text(appState.isPro ? "THERAPISTRAIN PRO ACTIVE" : "THERAPISTRAIN PRO PLANS")
+                                    .font(.caption2.bold())
+                                    .tracking(1.1)
+                                    .foregroundStyle(TSTheme.amber)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(TSTheme.amber.opacity(0.16))
+                            .clipShape(Capsule())
+
+                            Text(appState.isPro ? "All Pro Features Unlocked" : "Upgrade to TherapiStrain Pro")
+                                .font(.title2.bold())
                                 .foregroundStyle(.white)
-                            Text("Unlock all 23 dynamic vision & color-contrast drills, Pro Reflex 1.7× speed, and the complete peer-reviewed Details of Vision library.")
-                                .font(.footnote)
+
+                            Text("Unlock all 7 Pro dynamic & color-contrast drills, Pro Reflex 1.7× speed, guided coaching audio recordings, Pro vision videos, and full peer-reviewed research.")
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
                         }
 
-                        // Free vs Pro Comparison Table
+                        if let msg = appState.storeKit.statusMessage {
+                            Text(msg)
+                                .font(.caption.bold())
+                                .foregroundStyle(TSTheme.emerald)
+                                .multilineTextAlignment(.center)
+                                .padding(12)
+                                .frame(maxWidth: .infinity)
+                                .background(TSTheme.emerald.opacity(0.14))
+                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(TSTheme.emerald.opacity(0.4), lineWidth: 1))
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+
+                        // 3 Interactive Pro Pricing Cards with Live Buy Buttons
+                        VStack(spacing: 12) {
+                            ForEach(ProPlanOption.tiers) { tier in
+                                let isCurrent = appState.storeKit.activePlanID == tier.id
+                                let isSelected = selectedPlanID == tier.id
+                                let priceStr = appState.storeKit.displayPrice(for: tier)
+
+                                VStack(alignment: .leading, spacing: 12) {
+                                    HStack(alignment: .top) {
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            if let badge = tier.badge {
+                                                Text(badge)
+                                                    .font(.system(size: 9, weight: .black))
+                                                    .tracking(0.6)
+                                                    .padding(.horizontal, 8)
+                                                    .padding(.vertical, 3)
+                                                    .background(tier.isPopular ? TSTheme.proGradient : TSTheme.primaryGradient)
+                                                    .foregroundStyle(.black)
+                                                    .clipShape(Capsule())
+                                            }
+                                            Text(tier.name)
+                                                .font(.headline.bold())
+                                                .foregroundStyle(.white)
+                                            Text(tier.sublabel)
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        VStack(alignment: .trailing, spacing: 1) {
+                                            Text(priceStr)
+                                                .font(.title2.bold().monospacedDigit())
+                                                .foregroundStyle(tier.isPopular ? TSTheme.amber : TSTheme.emerald)
+                                            Text(tier.cadence)
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        ForEach(tier.highlights, id: \.self) { bullet in
+                                            HStack(alignment: .top, spacing: 6) {
+                                                Image(systemName: "checkmark.circle.fill")
+                                                    .font(.caption2)
+                                                    .foregroundStyle(TSTheme.emerald)
+                                                    .padding(.top, 2)
+                                                Text(bullet)
+                                                    .font(.caption2)
+                                                    .foregroundStyle(.white.opacity(0.86))
+                                            }
+                                        }
+                                    }
+
+                                    Button {
+                                        selectedPlanID = tier.id
+                                        Task {
+                                            await appState.storeKit.purchasePlan(tier)
+                                        }
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            if appState.storeKit.isPurchasing && isSelected {
+                                                ProgressView().tint(.black)
+                                            }
+                                            Text(
+                                                isCurrent
+                                                    ? "Current Active Plan ✓"
+                                                    : "Unlock \(tier.name) (\(priceStr))"
+                                            )
+                                            .font(.subheadline.bold())
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 12)
+                                        .background(
+                                            isCurrent
+                                                ? AnyShapeStyle(Color.white.opacity(0.14))
+                                                : AnyShapeStyle(tier.isPopular ? TSTheme.proGradient : TSTheme.primaryGradient)
+                                        )
+                                        .foregroundStyle(isCurrent ? TSTheme.emerald : .black)
+                                        .clipShape(Capsule())
+                                    }
+                                    .disabled(appState.storeKit.isPurchasing || isCurrent)
+                                }
+                                .padding(16)
+                                .tsGlassCard(
+                                    cornerRadius: 22,
+                                    accent: tier.isPopular ? TSTheme.amber : (isCurrent ? TSTheme.emerald : TSTheme.teal.opacity(0.5))
+                                )
+                            }
+                        }
+
+                        // Restore Purchases + Debug Reset (Simulator only)
+                        HStack(spacing: 16) {
+                            Button("Restore Purchases") {
+                                Task { await appState.storeKit.restorePurchases() }
+                            }
+                            .font(.footnote.bold())
+                            .foregroundStyle(TSTheme.teal)
+
+                            #if DEBUG
+                            if appState.isPro {
+                                Button("Test Free Tier") {
+                                    appState.storeKit.resetDebugPro()
+                                }
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            }
+                            #endif
+                        }
+
+                        // Pro Guided Coaching Audio Recordings (Matches Web /pro)
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack {
+                                Text("GUIDED COACHING RECORDINGS")
+                                    .font(.caption2.bold())
+                                    .tracking(1.1)
+                                    .foregroundStyle(TSTheme.emerald)
+                                Spacer()
+                                Text(appState.isPro ? "Unlocked" : "Pro Feature")
+                                    .font(.caption2.bold())
+                                    .foregroundStyle(appState.isPro ? TSTheme.emerald : TSTheme.amber)
+                            }
+
+                            ForEach(CoachingRecordingItem.library) { rec in
+                                let isPlaying = playingRecordingID == rec.id
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack(spacing: 12) {
+                                        Button {
+                                            toggleRecording(rec)
+                                        } label: {
+                                            Circle()
+                                                .fill(appState.isPro ? TSTheme.emerald.opacity(0.2) : TSTheme.amber.opacity(0.16))
+                                                .frame(width: 42, height: 42)
+                                                .overlay(
+                                                    Image(systemName: !appState.isPro ? "lock.fill" : (isPlaying ? "stop.fill" : "play.fill"))
+                                                        .foregroundStyle(appState.isPro ? TSTheme.emerald : TSTheme.amber)
+                                                )
+                                        }
+                                        .buttonStyle(.plain)
+
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(rec.title)
+                                                .font(.subheadline.bold())
+                                                .foregroundStyle(.white)
+                                            Text("\(rec.category) · \(rec.durationLabel)")
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                    }
+
+                                    Text(rec.summary)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+
+                                    if isPlaying, recordingStepIndex < rec.scriptSteps.count {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            ProgressView(value: Double(recordingStepIndex + 1), total: Double(rec.scriptSteps.count))
+                                                .tint(TSTheme.emerald)
+                                            Text("Coach: \"\(rec.scriptSteps[recordingStepIndex])\"")
+                                                .font(.caption2.italic())
+                                                .foregroundStyle(TSTheme.emerald)
+                                        }
+                                        .padding(10)
+                                        .background(Color.black.opacity(0.3))
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    }
+                                }
+                                .padding(14)
+                                .tsGlassCard(cornerRadius: 18, accent: isPlaying ? TSTheme.emerald : nil)
+                            }
+                        }
+
+                        // Full 8-Row Free vs Pro Comparison Table
                         VStack(spacing: 0) {
                             HStack {
-                                Text("FEATURE").font(.caption2.bold()).foregroundStyle(.secondary)
+                                Text("FEATURE COMPARISON").font(.caption2.bold()).foregroundStyle(.secondary)
                                 Spacer()
-                                Text("FREE").font(.caption2.bold()).foregroundStyle(.secondary).frame(width: 72)
-                                Text("PRO").font(.caption2.bold()).foregroundStyle(TSTheme.amber).frame(width: 88)
+                                Text("FREE").font(.caption2.bold()).foregroundStyle(.secondary).frame(width: 70)
+                                Text("PRO").font(.caption2.bold()).foregroundStyle(TSTheme.amber).frame(width: 96)
                             }
                             .padding(.horizontal, 14)
                             .padding(.vertical, 10)
@@ -894,86 +1133,336 @@ struct ProPaywallSheetView: View {
                                     Text(row.freeValue)
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
-                                        .frame(width: 72)
+                                        .frame(width: 70)
                                     Text(row.proValue)
                                         .font(.caption2.bold())
                                         .foregroundStyle(TSTheme.emerald)
-                                        .frame(width: 88)
+                                        .frame(width: 96)
                                 }
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 9)
                             }
                         }
-                        .tsGlassCard(cornerRadius: 20, accent: TSTheme.amber.opacity(0.5))
-
-                        // StoreKit 2 Plans
-                        if appState.storeKit.products.isEmpty {
-                            VStack(spacing: 6) {
-                                Text("StoreKit 2 Plans Ready")
-                                    .font(.subheadline.bold())
-                                    .foregroundStyle(.white)
-                                Text("Select TherapiStrain.storekit in Xcode Scheme → Run → Options → StoreKit Configuration to preview Quarterly, Yearly, and Lifetime pricing in Simulator.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .multilineTextAlignment(.center)
-                            }
-                            .padding(16)
-                            .tsGlassCard(cornerRadius: 18)
-                        } else {
-                            ForEach(appState.storeKit.products, id: \.id) { product in
-                                Button {
-                                    Task {
-                                        if await appState.storeKit.purchase(product) {
-                                            dismiss()
-                                        }
-                                    }
-                                } label: {
-                                    HStack {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(product.displayName)
-                                                .font(.headline)
-                                                .foregroundStyle(.white)
-                                            Text(product.description)
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                        Spacer()
-                                        Text(product.displayPrice)
-                                            .font(.headline.bold())
-                                            .foregroundStyle(TSTheme.emerald)
-                                    }
-                                    .padding(16)
-                                    .tsGlassCard(cornerRadius: 18, accent: TSTheme.emerald.opacity(0.6))
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(appState.storeKit.isPurchasing)
-                            }
-                        }
-
-                        Button("Restore Purchases") {
-                            Task { await appState.storeKit.restorePurchases() }
-                        }
-                        .font(.footnote.bold())
-                        .foregroundStyle(TSTheme.teal)
-
-                        if let msg = appState.storeKit.statusMessage {
-                            Text(msg).font(.caption).foregroundStyle(TSTheme.emerald).multilineTextAlignment(.center)
-                        }
+                        .tsGlassCard(cornerRadius: 20, accent: TSTheme.amber.opacity(0.45))
 
                         HStack(spacing: 18) {
                             Link("Privacy Policy", destination: AppConfig.privacyPolicyURL)
-                            Link("Terms", destination: AppConfig.termsURL)
+                            Link("Terms & Wellness Notice", destination: AppConfig.termsURL)
                         }
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .padding(.top, 4)
                     }
-                    .padding(20)
+                    .padding(18)
                 }
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button("Close") {
+                        stopRecording()
+                        dismiss()
+                    }
+                }
+            }
+            .task {
+                await appState.storeKit.loadProducts()
+            }
+            .onDisappear {
+                stopRecording()
+            }
+        }
+    }
+
+    private func toggleRecording(_ rec: CoachingRecordingItem) {
+        guard appState.isPro else { return }
+        if playingRecordingID == rec.id {
+            stopRecording()
+            return
+        }
+        stopRecording()
+        playingRecordingID = rec.id
+        recordingStepIndex = 0
+        SoothingAudioEngine.shared.startAmbient(for: .ergonomics)
+
+        Task {
+            for idx in rec.scriptSteps.indices {
+                guard playingRecordingID == rec.id else { return }
+                recordingStepIndex = idx
+                SoothingAudioEngine.shared.speakCalm(rec.scriptSteps[idx])
+                try? await Task.sleep(for: .seconds(7))
+            }
+            if playingRecordingID == rec.id {
+                stopRecording()
+            }
+        }
+    }
+
+    private func stopRecording() {
+        playingRecordingID = nil
+        SoothingAudioEngine.shared.stopVoice()
+        SoothingAudioEngine.shared.stopAmbient()
+    }
+}
+
+// ============================================================================
+// IN-APP PLAYABLE VISION SCIENCE VIDEOS (6 Animated Vector Lessons)
+// ============================================================================
+
+struct InAppVisionVideosSection: View {
+    @Environment(AppState.self) private var appState
+    @State private var selectedLesson: VisionVideoLesson = VisionVideoLesson.library[0]
+    @State private var isPlaying = false
+    @State private var chapterIdx = 0
+    @State private var voiceNarration = true
+
+    var body: some View {
+        let locked = selectedLesson.isProOnly && !appState.isPro
+        let chapter = selectedLesson.chapters[min(chapterIdx, selectedLesson.chapters.count - 1)]
+
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("PLAYABLE IN-APP VISION VIDEOS (6)")
+                    .font(.caption2.bold())
+                    .tracking(1.1)
+                    .foregroundStyle(TSTheme.emerald)
+                Spacer()
+                Button {
+                    voiceNarration.toggle()
+                    if !voiceNarration { SoothingAudioEngine.shared.stopVoice() }
+                } label: {
+                    Label(voiceNarration ? "Voice On" : "Muted", systemImage: voiceNarration ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                        .font(.caption2.bold())
+                        .foregroundStyle(voiceNarration ? TSTheme.emerald : .secondary)
+                }
+            }
+
+            // Video Selector Pills
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(VisionVideoLesson.library) { lesson in
+                        let active = selectedLesson.id == lesson.id
+                        Button {
+                            stopVideo()
+                            selectedLesson = lesson
+                            chapterIdx = 0
+                        } label: {
+                            HStack(spacing: 5) {
+                                if lesson.isProOnly && !appState.isPro {
+                                    Image(systemName: "lock.fill").font(.system(size: 9))
+                                } else {
+                                    Image(systemName: "play.circle.fill").font(.caption2)
+                                }
+                                Text(lesson.category)
+                                    .font(.caption2.bold())
+                            }
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 7)
+                            .background(active ? lesson.accent.opacity(0.28) : Color.white.opacity(0.06))
+                            .foregroundStyle(active ? .white : (lesson.isProOnly && !appState.isPro ? TSTheme.amber : .secondary))
+                            .overlay(Capsule().stroke(active ? lesson.accent : Color.clear, lineWidth: 1))
+                            .clipShape(Capsule())
+                        }
+                    }
+                }
+            }
+
+            // Animated Retina Vector Stage
+            ZStack {
+                if locked {
+                    VStack(spacing: 10) {
+                        Image(systemName: "crown.fill")
+                            .font(.title)
+                            .foregroundStyle(TSTheme.amber)
+                        Text(selectedLesson.title)
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                        Button("Unlock Pro Vision Video →") {
+                            appState.showPaywallSheet = true
+                        }
+                        .font(.caption.bold())
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 9)
+                        .background(TSTheme.proGradient)
+                        .foregroundStyle(.black)
+                        .clipShape(Capsule())
+                    }
+                    .padding(20)
+                } else {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                        let t = isPlaying ? timeline.date.timeIntervalSinceReferenceDate : Double(chapterIdx) * 1.4
+                        VisionLessonVectorStage(lessonID: selectedLesson.id, accent: selectedLesson.accent, phase: t)
+                    }
+                }
+            }
+            .frame(height: 156)
+            .frame(maxWidth: .infinity)
+            .background(Color.black.opacity(0.32))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+            if !locked {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(selectedLesson.title)
+                                .font(.subheadline.bold())
+                                .foregroundStyle(.white)
+                            Text(chapter.heading)
+                                .font(.caption2.bold())
+                                .foregroundStyle(selectedLesson.accent)
+                        }
+                        Spacer()
+                        Button {
+                            if isPlaying {
+                                stopVideo()
+                            } else {
+                                playVideo()
+                            }
+                        } label: {
+                            Label(isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause.fill" : "play.fill")
+                                .font(.caption.bold())
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(TSTheme.primaryGradient)
+                                .foregroundStyle(.black)
+                                .clipShape(Capsule())
+                        }
+                    }
+
+                    Text(chapter.caption)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.86))
+
+                    // 4 Chapter Dots / Scrubbers
+                    HStack(spacing: 6) {
+                        ForEach(0..<selectedLesson.chapters.count, id: \.self) { i in
+                            Button {
+                                chapterIdx = i
+                                if isPlaying && voiceNarration {
+                                    SoothingAudioEngine.shared.speakCalm(selectedLesson.chapters[i].caption)
+                                }
+                            } label: {
+                                Capsule()
+                                    .fill(i == chapterIdx ? selectedLesson.accent : Color.white.opacity(0.16))
+                                    .frame(height: 5)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .tsGlassCard(cornerRadius: 24, accent: selectedLesson.accent.opacity(0.7))
+        .onDisappear { stopVideo() }
+    }
+
+    private func playVideo() {
+        isPlaying = true
+        let lesson = selectedLesson
+        Task {
+            for idx in chapterIdx..<lesson.chapters.count {
+                guard isPlaying && selectedLesson.id == lesson.id else { return }
+                chapterIdx = idx
+                if voiceNarration {
+                    SoothingAudioEngine.shared.speakCalm(lesson.chapters[idx].caption)
+                }
+                try? await Task.sleep(for: .seconds(6))
+            }
+            if selectedLesson.id == lesson.id {
+                isPlaying = false
+            }
+        }
+    }
+
+    private func stopVideo() {
+        isPlaying = false
+        SoothingAudioEngine.shared.stopVoice()
+    }
+}
+
+private struct VisionLessonVectorStage: View {
+    let lessonID: String
+    let accent: Color
+    let phase: Double
+
+    var body: some View {
+        Canvas { ctx, size in
+            let cx = size.width * 0.5
+            let cy = size.height * 0.5
+
+            switch lessonID {
+            case "light_journey":
+                // Animated photon rays refracting through cornea & lens to fovea
+                let globeR = size.height * 0.36
+                let globeC = CGPoint(x: size.width * 0.62, y: cy)
+                ctx.stroke(Path(ellipseIn: CGRect(x: globeC.x - globeR, y: globeC.y - globeR, width: globeR * 2, height: globeR * 2)), with: .color(.white.opacity(0.28)), lineWidth: 2)
+                for offset in [-26.0, 0.0, 26.0] {
+                    var ray = Path()
+                    ray.move(to: CGPoint(x: 20, y: cy + offset))
+                    ray.addLine(to: CGPoint(x: globeC.x - globeR * 0.55, y: cy + offset * 0.7))
+                    ray.addLine(to: CGPoint(x: globeC.x + globeR * 0.92, y: cy))
+                    ctx.stroke(ray, with: .color(accent.opacity(0.65)), lineWidth: 2)
+
+                    let progress = (phase * 0.55).truncatingRemainder(dividingBy: 1.0)
+                    let px = 20 + (globeC.x + globeR * 0.92 - 20) * progress
+                    let py = (cy + offset) * (1 - progress) + cy * progress
+                    ctx.fill(Path(ellipseIn: CGRect(x: px - 4, y: py - 4, width: 8, height: 8)), with: .color(.white))
+                }
+
+            case "ciliary_20_20_20":
+                // Breathing lens flattening as gaze shifts 20+ ft away
+                let relax = 0.5 + 0.5 * sin(phase * 1.4)
+                let lensW = 24 + (1 - relax) * 18
+                let lensH = 74 + relax * 18
+                let lensRect = CGRect(x: cx - lensW / 2, y: cy - lensH / 2, width: lensW, height: lensH)
+                ctx.fill(Path(ellipseIn: lensRect), with: .color(accent.opacity(0.32)))
+                ctx.stroke(Path(ellipseIn: lensRect), with: .color(accent), lineWidth: 2.5)
+                let haloR = 38 + relax * 28
+                ctx.stroke(Path(ellipseIn: CGRect(x: cx - haloR, y: cy - haloR, width: haloR * 2, height: haloR * 2)), with: .color(accent.opacity(0.35)), style: StrokeStyle(lineWidth: 2, dash: [5, 6]))
+
+            case "tear_film_blink":
+                // Smooth eyelid closing and spreading luminous teal tear wave
+                let open = max(0.08, 0.54 + 0.46 * sin(phase * 1.8))
+                let eyeRect = CGRect(x: cx - 72, y: cy - 36, width: 144, height: 72)
+                let almond = EyeAlmondShape(openness: open).path(in: eyeRect)
+                ctx.fill(almond, with: .color(TSTheme.cyan.opacity(0.24)))
+                ctx.stroke(almond, with: .color(accent), lineWidth: 2.5)
+                if open > 0.25 {
+                    ctx.fill(Path(ellipseIn: CGRect(x: cx - 16, y: cy - 16, width: 32, height: 32)), with: .color(TSTheme.teal))
+                    ctx.fill(Path(ellipseIn: CGRect(x: cx - 7, y: cy - 7, width: 14, height: 14)), with: .color(.black))
+                }
+
+            case "color_cones":
+                // L (red), M (green), S (blue) chromatic waveform curves
+                let cols: [Color] = [TSTheme.rose, TSTheme.emerald, TSTheme.cyan]
+                for (i, col) in cols.enumerated() {
+                    var wave = Path()
+                    for x in stride(from: 20.0, through: Double(size.width - 20), by: 4) {
+                        let norm = (x - 20) / Double(size.width - 40)
+                        let y = cy + sin(norm * 8 + phase * 1.6 + Double(i) * 1.4) * 32
+                        if x == 20 { wave.move(to: CGPoint(x: x, y: y)) } else { wave.addLine(to: CGPoint(x: x, y: y)) }
+                    }
+                    ctx.stroke(wave, with: .color(col.opacity(0.85)), lineWidth: 2.8)
+                }
+
+            default:
+                // Smooth pursuit / binocular dual-orbit convergence animation
+                let rx = size.width * 0.30
+                let ry = size.height * 0.28
+                var track = Path()
+                for i in 0...80 {
+                    let a = Double(i) / 80.0 * 2 * .pi
+                    let p = CGPoint(x: cx + CGFloat(sin(a)) * rx, y: cy + CGFloat(sin(a * 2)) * ry)
+                    if i == 0 { track.move(to: p) } else { track.addLine(to: p) }
+                }
+                ctx.stroke(track, with: .color(.white.opacity(0.18)), style: StrokeStyle(lineWidth: 1.5, dash: [4, 6]))
+                let ox = cx + CGFloat(sin(phase * 1.5)) * rx
+                let oy = cy + CGFloat(sin(phase * 3.0)) * ry
+                ctx.fill(Path(ellipseIn: CGRect(x: ox - 11, y: oy - 11, width: 22, height: 22)), with: .color(accent))
+                if lessonID == "binocular_fusion" {
+                    let ox2 = cx - CGFloat(sin(phase * 1.5)) * rx
+                    let oy2 = cy - CGFloat(sin(phase * 3.0)) * ry
+                    ctx.fill(Path(ellipseIn: CGRect(x: ox2 - 11, y: oy2 - 11, width: 22, height: 22)), with: .color(TSTheme.cyan))
                 }
             }
         }

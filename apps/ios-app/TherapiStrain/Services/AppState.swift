@@ -727,6 +727,12 @@ final class AppState {
         Task { await pushWeeklyPlanToSupabase() }
     }
 
+    func applyWeeklyTemplate(_ template: WeeklyPlanPresetTemplate) {
+        weeklyPlan = template.days
+        persistLocalCache()
+        Task { await pushWeeklyPlanToSupabase() }
+    }
+
     func applyBalancedWeeklyPreset(pushToCloud: Bool = true) {
         weeklyPlan = [
             .mon: ["teleportation", "infinity_track", "squeeze_blink"],

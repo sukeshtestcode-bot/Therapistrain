@@ -236,7 +236,7 @@ struct WorkoutsHomeView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "crown.fill")
                             .font(.caption)
-                        Text(appState.isPro ? "Pro" : "Compare")
+                        Text(appState.isPro ? "Pro Hub" : "Buy Pro")
                             .font(.caption.bold())
                     }
                     .padding(.horizontal, 14)
@@ -418,9 +418,42 @@ struct WorkoutsHomeView: View {
             .padding(26)
             .tsGlassCard(cornerRadius: 22)
         } else {
-            LazyVStack(spacing: 11) {
-                ForEach(filteredGames) { game in
-                    gameRow(game)
+            VStack(spacing: 12) {
+                if selectedTab == .pro && !appState.isPro {
+                    Button {
+                        appState.showPaywallSheet = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "crown.fill")
+                                .font(.title2)
+                                .foregroundStyle(TSTheme.amber)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Unlock TherapiStrain Pro")
+                                    .font(.subheadline.bold())
+                                    .foregroundStyle(.white)
+                                Text("All 7 Pro drills, 1.7× speed, coaching audio & research")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text("Buy Pro →")
+                                .font(.caption.bold())
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(TSTheme.proGradient)
+                                .foregroundStyle(.black)
+                                .clipShape(Capsule())
+                        }
+                        .padding(14)
+                        .tsGlassCard(cornerRadius: 20, accent: TSTheme.amber)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                LazyVStack(spacing: 11) {
+                    ForEach(filteredGames) { game in
+                        gameRow(game)
+                    }
                 }
             }
         }

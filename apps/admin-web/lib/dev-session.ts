@@ -304,7 +304,7 @@ export function verifyDevFavorites(
 }
 
 // ---------------------------------------------------------------------------
-// Email OTP Helpers (Stateless HMAC Challenge + Resend / Brevo Delivery)
+// Email Delivery Helpers (Stateless HMAC Challenge + Bird.com / Brevo Delivery)
 // ---------------------------------------------------------------------------
 
 export function normalizeEmail(raw: string): string {
@@ -383,18 +383,29 @@ export function verifyEmailOtpChallenge(
   }
 }
 
+export function resolveBirdBaseUrl(apiKey: string, explicitBase?: string): string {
+  if (explicitBase) {
+    return explicitBase.replace(/\/+$/, '');
+  }
+  const match = apiKey.match(/^bk_([a-z0-9]+)_/i);
+  const region = match ? match[1].toLowerCase() : 'us1';
+  return `https://${region}.platform.bird.com`;
+}
+
 export function readEmailProviderConfig(): {
-  provider: 'resend' | 'brevo' | 'unconfigured';
+  provider: 'bird' | 'brevo' | 'unconfigured';
   apiKey: string | null;
+  birdBaseUrl: string;
   fromEmail: string;
   ownerEmail: string | null;
 } {
-  let resendKey = stripQuotes(process.env.RESEND_API_KEY);
+  let birdKey = stripQuotes(process.env.BIRD_API_KEY);
+  let birdBaseUrl = stripQuotes(process.env.BIRD_API_BASE_URL);
   let brevoKey = stripQuotes(process.env.BREVO_API_KEY);
   let fromEmail = stripQuotes(process.env.EMAIL_FROM);
   let ownerEmail = stripQuotes(process.env.LOCAL_OWNER_EMAIL);
 
-  if (!resendKey && !brevoKey) {
+  if (!birdKey && !brevoKey) {
     try {
       const envPath = path.join(process.cwd(), '.env.local');
       if (fs.existsSync(envPath)) {
@@ -406,7 +417,8 @@ export function readEmailProviderConfig(): {
           if (eqIdx === -1) continue;
           const key = trimmed.slice(0, eqIdx).trim();
           const val = stripQuotes(trimmed.slice(eqIdx + 1));
-          if (key === 'RESEND_API_KEY' && !resendKey) resendKey = val;
+          if (key === 'BIRD_API_KEY' && !birdKey) birdKey = val;
+          if (key === 'BIRD_API_BASE_URL' && !birdBaseUrl) birdBaseUrl = val;
           if (key === 'BREVO_API_KEY' && !brevoKey) brevoKey = val;
           if (key === 'EMAIL_FROM' && !fromEmail) fromEmail = val;
           if (key === 'LOCAL_OWNER_EMAIL' && !ownerEmail) ownerEmail = val;
@@ -417,11 +429,12 @@ export function readEmailProviderConfig(): {
     }
   }
 
-  if (resendKey) {
+  if (birdKey) {
     return {
-      provider: 'resend',
-      apiKey: resendKey,
-      fromEmail: fromEmail || 'TherapiStrain <onboarding@resend.dev>',
+      provider: 'bird',
+      apiKey: birdKey,
+      birdBaseUrl: resolveBirdBaseUrl(birdKey, birdBaseUrl || undefined),
+      fromEmail: fromEmail || 'TherapiStrain <onboarding@messagebird.dev>',
       ownerEmail: ownerEmail ? normalizeEmail(ownerEmail) : null,
     };
   }
@@ -430,6 +443,7 @@ export function readEmailProviderConfig(): {
     return {
       provider: 'brevo',
       apiKey: brevoKey,
+      birdBaseUrl: 'https://us1.platform.bird.com',
       fromEmail: fromEmail || 'noreply@therapistrain.app',
       ownerEmail: ownerEmail ? normalizeEmail(ownerEmail) : null,
     };
@@ -438,7 +452,8 @@ export function readEmailProviderConfig(): {
   return {
     provider: 'unconfigured',
     apiKey: null,
-    fromEmail: fromEmail || 'onboarding@resend.dev',
+    birdBaseUrl: 'https://us1.platform.bird.com',
+    fromEmail: fromEmail || 'TherapiStrain <onboarding@messagebird.dev>',
     ownerEmail: ownerEmail ? normalizeEmail(ownerEmail) : null,
   };
 }
@@ -454,12 +469,13 @@ export async function sendOtpEmail(input: {
       ok: false,
       provider: 'unconfigured',
       error:
-        'Email OTP delivery is not configured yet. Add RESEND_API_KEY (free at resend.com) or BREVO_API_KEY (free at brevo.com) in Vercel Environment Variables and redeploy.',
+        'Email delivery is not configured yet. Add BIRD_API_KEY (from bird.com) in Vercel Environment Variables and redeploy.',
     };
   }
 
   const greeting = input.displayName ? `Hi ${input.displayName},` : 'Hi there,';
   const subject = `Your TherapiStrain verification code: ${input.code}`;
+  const text = `${greeting} your TherapiStrain verification code is ${input.code}. This code expires in 10 minutes.`;
   const html = `
     <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#020617;color:#e2e8f0;padding:32px;border-radius:16px;max-width:480px;margin:0 auto;">
       <p style="color:#2dd4bf;font-size:12px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;margin:0 0 8px;">TherapiStrain · Improve Vision with Eye Yoga</p>
@@ -470,32 +486,33 @@ export async function sendOtpEmail(input: {
     </div>
   `.trim();
 
-  if (cfg.provider === 'resend') {
-    const res = await fetch('https://api.resend.com/emails', {
+  const fromMatch = cfg.fromEmail.match(/^(.*)<([^>]+)>$/);
+  const senderName = fromMatch ? fromMatch[1].trim() || 'TherapiStrain' : 'TherapiStrain';
+  const senderEmail = fromMatch ? fromMatch[2].trim() : cfg.fromEmail;
+
+  if (cfg.provider === 'bird') {
+    const res = await fetch(`${cfg.birdBaseUrl}/v1/email/messages`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${cfg.apiKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        from: cfg.fromEmail,
-        to: [input.to],
+        from: { email: senderEmail, name: senderName },
+        to: [{ email: input.to }],
         subject,
         html,
+        text,
       }),
     });
     if (!res.ok) {
-      const errText = await res.text().catch(() => 'Resend API error');
-      return { ok: false, provider: 'resend', error: errText };
+      const errText = await res.text().catch(() => 'Bird API error');
+      return { ok: false, provider: 'bird', error: errText };
     }
-    return { ok: true, provider: 'resend' };
+    return { ok: true, provider: 'bird' };
   }
 
-  // Brevo transactional email API
-  const fromMatch = cfg.fromEmail.match(/^(.*)<([^>]+)>$/);
-  const senderName = fromMatch ? fromMatch[1].trim() || 'TherapiStrain' : 'TherapiStrain';
-  const senderEmail = fromMatch ? fromMatch[2].trim() : cfg.fromEmail;
-
+  // Brevo transactional email API fallback
   const res = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
     headers: {

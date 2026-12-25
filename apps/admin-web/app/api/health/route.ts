@@ -33,8 +33,9 @@ export async function GET() {
         phoneConfigured: Boolean(ownerConfig.phone),
         codeConfigured: Boolean(ownerConfig.otp),
       },
-      emailOtp: {
-        provider: supabase ? 'supabase' : emailConfig.provider,
+      emailDelivery: {
+        provider: emailConfig.provider,
+        authMailer: supabase ? 'supabase' : emailConfig.provider,
       },
       sessionCheck: {
         hasCookie: Boolean(rawCookie),

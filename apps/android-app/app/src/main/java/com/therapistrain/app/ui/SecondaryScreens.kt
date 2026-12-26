@@ -602,8 +602,14 @@ fun ProHubOverlay(appState: AppState, onDismiss: () -> Unit) {
         appState.audio.stopAmbient()
     }
 
-    DisposableEffect(Unit) {
+    LaunchedEffect(Unit) {
         appState.billing.connect()
+        if (appState.isSignedIn) {
+            appState.syncFromSupabase()
+        }
+    }
+
+    DisposableEffect(Unit) {
         onDispose { stopAudio() }
     }
 
@@ -624,7 +630,7 @@ fun ProHubOverlay(appState: AppState, onDismiss: () -> Unit) {
 
             // 3 Interactive Pro Plans (Google Play Billing v7 + Debug Simulator Unlock)
             items(ProPlanOption.tiers) { tier ->
-                val isCurrent = appState.billing.activePlanId == tier.id
+                val isCurrent = appState.billing.activePlanId == tier.id || appState.cloudActivePlanTier == tier.id
                 val price = appState.billing.displayPrice(tier)
                 Surface(
                     shape = RoundedCornerShape(20.dp),

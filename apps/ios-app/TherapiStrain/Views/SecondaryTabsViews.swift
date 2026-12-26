@@ -943,7 +943,7 @@ struct ProPaywallSheetView: View {
                         // 3 Interactive Pro Pricing Cards with Live Buy Buttons
                         VStack(spacing: 12) {
                             ForEach(ProPlanOption.tiers) { tier in
-                                let isCurrent = appState.storeKit.activePlanID == tier.id
+                                let isCurrent = appState.storeKit.activePlanID == tier.id || appState.cloudActivePlanTier == tier.id
                                 let isSelected = selectedPlanID == tier.id
                                 let priceStr = appState.storeKit.displayPrice(for: tier)
 
@@ -1165,7 +1165,9 @@ struct ProPaywallSheetView: View {
                 }
             }
             .task {
-                await appState.storeKit.loadProducts()
+                async let storeLoad: Void = appState.storeKit.loadProducts()
+                async let cloudSync: Void = appState.syncFromSupabase()
+                _ = await (storeLoad, cloudSync)
             }
             .onDisappear {
                 stopRecording()

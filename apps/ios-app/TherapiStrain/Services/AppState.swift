@@ -82,6 +82,7 @@ final class AppState {
     var refreshToken: String?
     var cloudRole: String = "free_user"
     var hasCloudPro: Bool = false
+    var cloudActivePlanTier: String? = nil
     var isSyncingCloud: Bool = false
     var lastSyncedAt: Date?
 
@@ -350,6 +351,7 @@ final class AppState {
         refreshToken = nil
         cloudRole = "free_user"
         hasCloudPro = false
+        cloudActivePlanTier = nil
         lastSyncedAt = nil
         favoriteGameIDs = []
         recentSessions = []
@@ -486,7 +488,7 @@ final class AppState {
         }
 
         let now = Date()
-        let active = rows.contains { row in
+        let activeRow = rows.first { row in
             let tier = (row["plan_tier"] as? String) ?? "free"
             let status = (row["status"] as? String) ?? ""
             guard tier != "free", ["active", "trialing", "grace_period"].contains(status) else {
@@ -497,7 +499,8 @@ final class AppState {
             }
             return true
         }
-        hasCloudPro = active
+        hasCloudPro = activeRow != nil
+        cloudActivePlanTier = activeRow?["plan_tier"] as? String
     }
 
     private func fetchSessionsFromSupabase(uid: String) async {

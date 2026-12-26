@@ -47,6 +47,7 @@ class AppState(context: Context) {
     var accessToken by mutableStateOf<String?>(null)
     var cloudRole by mutableStateOf("free_user")
     var hasCloudPro by mutableStateOf(false)
+    var cloudActivePlanTier by mutableStateOf<String?>(null)
     var isSyncingCloud by mutableStateOf(false)
     var lastSyncedLabel by mutableStateOf<String?>(null)
 
@@ -267,6 +268,7 @@ class AppState(context: Context) {
         accessToken = null
         cloudRole = "free_user"
         hasCloudPro = false
+        cloudActivePlanTier = null
         lastSyncedLabel = null
         favoriteGameIds = emptyList()
         recentSessions = emptyList()
@@ -381,16 +383,19 @@ class AppState(context: Context) {
         val raw = restGet("user_entitlements", mapOf("user_id" to "eq.$uid", "select" to "plan_tier,status,expires_at"), token) ?: return
         val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return
         var unlocked = false
+        var activeTier: String? = null
         for (i in 0 until arr.length()) {
             val row = arr.getJSONObject(i)
             val tier = row.optString("plan_tier", "free")
             val status = row.optString("status", "")
             if (tier != "free" && status in setOf("active", "trialing", "grace_period")) {
                 unlocked = true
+                activeTier = tier
                 break
             }
         }
         hasCloudPro = unlocked
+        cloudActivePlanTier = activeTier
     }
 
     private suspend fun fetchSessions(uid: String, token: String) {

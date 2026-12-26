@@ -10,6 +10,8 @@ interface ProPlansClientProps {
   isSignedIn: boolean;
   activePlanTier: string | null;
   supabaseConfigured: boolean;
+  checkoutStatus?: string | null;
+  checkoutTier?: string | null;
 }
 
 interface PricingTier {
@@ -158,11 +160,38 @@ export default function ProPlansClient({
   isSignedIn,
   activePlanTier,
   supabaseConfigured,
+  checkoutStatus,
+  checkoutTier,
 }: ProPlansClientProps) {
   const router = useRouter();
   const [activatingTier, setActivatingTier] = useState<string | null>(null);
+  const [openingPortal, setOpeningPortal] = useState(false);
   const [activeRecording, setActiveRecording] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(
+    checkoutStatus === 'success'
+      ? `Payment received${checkoutTier ? ` for ${checkoutTier.replace('_', ' ')}` : ''}! Your Pro entitlement syncs automatically across Web, Android, and iOS—refresh in a moment if it hasn't appeared yet.`
+      : checkoutStatus === 'cancelled'
+        ? 'Checkout was cancelled. You can select a Pro plan whenever you are ready.'
+        : null
+  );
+
+  async function handleManageBilling() {
+    setOpeningPortal(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/stripe/portal', { method: 'POST' });
+      const data = (await res.json()) as { url?: string; error?: string };
+      if (res.ok && data.url) {
+        window.location.href = data.url;
+        return;
+      }
+      setFeedback(data.error ?? 'Could not open Stripe Billing Portal.');
+    } catch {
+      setFeedback('Network error opening billing portal.');
+    } finally {
+      setOpeningPortal(false);
+    }
+  }
 
   async function handleSelectPlan(tier: Exclude<PlanTier, 'free'>) {
     if (!isSignedIn) {
@@ -251,6 +280,19 @@ export default function ProPlansClient({
         {feedback && (
           <div className="relative max-w-xl mx-auto rounded-2xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-3 text-xs sm:text-sm text-emerald-200">
             {feedback}
+          </div>
+        )}
+
+        {isSignedIn && isPro && supabaseConfigured && (
+          <div className="relative pt-1">
+            <button
+              type="button"
+              disabled={openingPortal}
+              onClick={handleManageBilling}
+              className="inline-flex items-center gap-2 rounded-full border border-teal-400/40 bg-teal-500/15 px-5 py-2 text-xs font-semibold text-teal-200 hover:bg-teal-500/25 transition disabled:opacity-50"
+            >
+              {openingPortal ? 'Opening Billing Portal...' : 'Manage Stripe Subscription & Invoices →'}
+            </button>
           </div>
         )}
       </section>

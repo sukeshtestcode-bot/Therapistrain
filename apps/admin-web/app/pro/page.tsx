@@ -5,8 +5,15 @@ import { isSupabaseConfigured } from '@/lib/env';
 
 export const dynamic = 'force-dynamic';
 
-export default async function ProPlansPage() {
-  const session = await getCurrentSession();
+export default async function ProPlansPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ checkout?: string; tier?: string }>;
+}) {
+  const [{ checkout, tier }, session] = await Promise.all([
+    searchParams,
+    getCurrentSession(),
+  ]);
 
   const activeEntitlement = session?.entitlements.find(
     (e) =>
@@ -21,6 +28,8 @@ export default async function ProPlansPage() {
         isSignedIn={Boolean(session)}
         activePlanTier={activeEntitlement?.plan_tier ?? null}
         supabaseConfigured={isSupabaseConfigured()}
+        checkoutStatus={checkout ?? null}
+        checkoutTier={tier ?? null}
       />
     </ConsumerShell>
   );

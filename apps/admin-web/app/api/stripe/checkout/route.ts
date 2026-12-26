@@ -101,6 +101,10 @@ export async function POST(request: Request) {
   if (explicitPriceId) {
     params.set('line_items[0][price]', explicitPriceId);
     params.set('line_items[0][quantity]', '1');
+    if (spec.mode === 'subscription') {
+      params.set('subscription_data[metadata][user_id]', session.userId);
+      params.set('subscription_data[metadata][plan_tier]', tier);
+    }
   } else {
     params.set('line_items[0][quantity]', '1');
     params.set('line_items[0][price_data][currency]', 'usd');

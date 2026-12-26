@@ -117,6 +117,10 @@ export async function POST(request: Request) {
       'line_items[0][price_data][product_data][description]',
       spec.description
     );
+    params.set(
+      'line_items[0][price_data][product_data][tax_code]',
+      'txcd_10103000'
+    );
     if (spec.mode === 'subscription' && spec.interval) {
       params.set(
         'line_items[0][price_data][recurring][interval]',

@@ -4,7 +4,8 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Exact deep-navy backdrop matching iOS AppIcon-1024.png -->
     <path
-        android:fillColor="#061423"
+        android:fillColor="#060E1C"
         android:pathData="M0,0h108v108h-108z" />
 </vector>

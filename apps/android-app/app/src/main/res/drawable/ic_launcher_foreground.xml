@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Almond Eye Symbol forming the dot of "i" -->
+    <path
+        android:fillColor="#E6FFF8"
+        android:strokeColor="#2DD4BF"
+        android:strokeWidth="3.5"
+        android:pathData="M24,42 C36,24 72,24 84,42 C72,60 36,60 24,42 Z" />
+    <!-- Emerald-Teal Iris -->
+    <path
+        android:fillColor="#14B8A6"
+        android:pathData="M54,42 m-11,0 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0" />
+    <!-- Deep Pupil -->
+    <path
+        android:fillColor="#020617"
+        android:pathData="M54,42 m-5.2,0 a5.2,5.2 0 1,0 10.4,0 a5.2,5.2 0 1,0 -10.4,0" />
+    <!-- Specular Highlight -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M57.5,38.5 m-2.4,0 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0" />
+    <!-- Dotless "i" stem below eye -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M48,66 L60,66 A6,6 0 0 1 60,86 L48,86 A6,6 0 0 1 48,66 Z" />
+</vector>

@@ -27,9 +27,9 @@ const PRICING_TIERS: readonly PricingTier[] = [
   {
     id: 'pro_quarterly',
     name: 'Pro Quarterly',
-    price: '$19.99',
+    price: '$14.99',
     cadence: '/ 3 months',
-    sublabel: '~$6.66/mo · Flexible seasonal access',
+    sublabel: '~$5.00/mo · Flexible seasonal access',
     highlight: false,
     highlights: [
       'All 7 Pro-exclusive dynamic & color-blindness games',
@@ -41,23 +41,23 @@ const PRICING_TIERS: readonly PricingTier[] = [
   {
     id: 'pro_yearly',
     name: 'Pro Yearly',
-    badge: 'Most Popular · Save 38%',
-    price: '$49.99',
+    badge: 'Most Popular · Save 33%',
+    price: '$39.99',
     cadence: '/ year',
-    sublabel: '~$4.17/mo · Billed annually',
+    sublabel: '~$3.33/mo · Billed annually',
     highlight: true,
     highlights: [
       'Everything in Pro Quarterly for 12 full months',
       'Full 7-day Weekly Plan templates with Pro drills',
       'Complete Chromatic Spectrum & Tritan color suite',
-      'Priority access to new workshops & research drops',
+      'Unified Pro unlock across Web, Android & iOS',
     ],
   },
   {
     id: 'pro_lifetime',
     name: 'Pro Lifetime',
     badge: 'Best Long-Term Value',
-    price: '$119',
+    price: '$49.99',
     cadence: 'one-time',
     sublabel: 'Pay once · Permanent Pro access across devices',
     highlight: false,
@@ -65,7 +65,7 @@ const PRICING_TIERS: readonly PricingTier[] = [
       'Permanent unlock — zero recurring renewals',
       'All current & future Pro dynamic & color games',
       'Lifetime access to guided coaching recordings',
-      'Unified sync across iOS & Web accounts',
+      'Unified sync across Web, Android & iOS accounts',
     ],
   },
 ];
@@ -170,16 +170,30 @@ export default function ProPlansClient({
       return;
     }
 
-    if (supabaseConfigured) {
-      setFeedback(
-        'Web checkout uses Stripe (and iOS uses Apple StoreKit 2 via RevenueCat). Connect your Stripe webhook or grant a Pro Comp in the Admin Console to activate.'
-      );
-      return;
-    }
-
     setActivatingTier(tier);
     setFeedback(null);
     try {
+      if (supabaseConfigured) {
+        const res = await fetch('/api/stripe/checkout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ plan_tier: tier }),
+        });
+        const data = (await res.json()) as {
+          url?: string;
+          error?: string;
+        };
+        if (res.ok && data.url) {
+          window.location.href = data.url;
+          return;
+        }
+        setFeedback(
+          data.error ??
+            'Could not start Stripe Checkout. Ensure STRIPE_SECRET_KEY is configured in Vercel.'
+        );
+        return;
+      }
+
       const res = await fetch('/api/pro/activate-dev', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -195,7 +209,7 @@ export default function ProPlansClient({
         router.refresh();
       }
     } catch {
-      setFeedback('Network error activating plan.');
+      setFeedback('Network error starting checkout.');
     } finally {
       setActivatingTier(null);
     }

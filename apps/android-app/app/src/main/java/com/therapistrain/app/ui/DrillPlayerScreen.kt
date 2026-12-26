@@ -1131,43 +1131,79 @@ private fun SequenceMatrixArena(onHit: (Int) -> Unit, onMiss: () -> Unit) {
 
 @Composable
 private fun IshiharaPlateArena(onHit: (Int) -> Unit, onMiss: () -> Unit) {
-    data class Plate(val digit: String, val opts: List<String>, val fg: Color, val bg: Color, val axis: String)
-    val plates = listOf(
-        Plate("7", listOf("7", "1", "4", "9"), Color(0xFFEB5C47), Color(0xFF579E61), "Red–Green Axis"),
-        Plate("8", listOf("8", "3", "6", "5"), Color(0xFF47B880), Color(0xFFDB7A57), "Deutan Axis"),
-        Plate("5", listOf("5", "2", "6", "8"), Color(0xFF5785F5), Color(0xFFDBC747), "Blue–Yellow Tritan"),
-        Plate("3", listOf("3", "8", "5", "9"), Color(0xFFF06175), Color(0xFF66A38F), "Protan Axis")
-    )
-    var idx by remember { mutableIntStateOf(0) }
-    var spawnedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val plate = plates[idx % plates.size]
+    data class DotSpec(val cx: Float, val cy: Float, val r: Float, val col: Color)
+    data class PlateData(val digit: String, val axis: String, val opts: List<String>, val dots: List<DotSpec>)
 
-    fun inside(d: String, nx: Float, ny: Float): Boolean = when (d) {
-        "7" -> (ny in -0.52f..-0.28f && nx in -0.38f..0.40f) || (ny in -0.35f..0.56f && abs(nx - (0.28f - (ny + 0.35f) * 0.62f)) < 0.14f)
-        "8" -> abs(hypot(nx, ny + 0.25f) - 0.24f) < 0.11f || abs(hypot(nx, ny - 0.24f) - 0.27f) < 0.11f
-        "5" -> (ny in -0.52f..-0.30f && nx in -0.34f..0.36f) || (nx in -0.36f..-0.14f && ny in -0.42f..0.04f) || (ny in -0.10f..0.10f && nx in -0.34f..0.28f) || (abs(hypot(nx - 0.02f, ny - 0.24f) - 0.28f) < 0.11f && (nx > -0.15f || ny > 0.24f))
-        else -> (abs(hypot(nx - 0.02f, ny + 0.24f) - 0.26f) < 0.11f && nx > -0.22f) || (abs(hypot(nx - 0.02f, ny - 0.24f) - 0.28f) < 0.11f && nx > -0.22f)
+    val masks = remember {
+        mapOf(
+            "2" to listOf(".###.", "#...#", "....#", "..##.", ".#...", "#....", "#####"),
+            "3" to listOf(".###.", "#...#", "....#", "..##.", "....#", "#...#", ".###."),
+            "5" to listOf("#####", "#....", "####.", "....#", "....#", "#...#", ".###."),
+            "6" to listOf(".###.", "#....", "####.", "#...#", "#...#", "#...#", ".###."),
+            "7" to listOf("#####", "....#", "...#.", "..#..", ".#...", ".#...", ".#..."),
+            "8" to listOf(".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."),
+            "9" to listOf(".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##..")
+        )
     }
+    val palettes = remember {
+        listOf(
+            Triple(
+                "Red-Green (Protan Axis)",
+                listOf(Color(0xFF6F8B4B), Color(0xFF819B57), Color(0xFF5F7841), Color(0xFF94AB64)),
+                listOf(Color(0xFFE26B52), Color(0xFFD75742), Color(0xFFEC8264), Color(0xFFCF4E41))
+            ),
+            Triple(
+                "Green-Red (Deutan Axis)",
+                listOf(Color(0xFFC78A40), Color(0xFFD49B4E), Color(0xFFB57836), Color(0xFFDFA959)),
+                listOf(Color(0xFF47A66F), Color(0xFF58B87E), Color(0xFF3A925E), Color(0xFF68C48D))
+            ),
+            Triple(
+                "Blue-Yellow (Tritan Axis)",
+                listOf(Color(0xFF6065C8), Color(0xFF7378D8), Color(0xFF5257B6), Color(0xFF8387E0)),
+                listOf(Color(0xFF6AC8A2), Color(0xFF86D88F), Color(0xFF54B794), Color(0xFFA1DE7F))
+            )
+        )
+    }
+
+    fun makePlate(roundNum: Int): PlateData {
+        val digits = masks.keys.toList()
+        val digit = digits.random()
+        val mask = masks[digit]!!
+        val (axis, bgList, fgList) = palettes[(roundNum - 1) % palettes.size]
+        val dots = mutableListOf<DotSpec>()
+        var gx = -90f
+        while (gx <= 90f) {
+            var gy = -90f
+            while (gy <= 90f) {
+                val jx = gx + (Random.nextFloat() - 0.5f) * 7.5f
+                val jy = gy + (Random.nextFloat() - 0.5f) * 7.5f
+                if (hypot(jx, jy) <= 90f) {
+                    val col = (((jx + 44f) / 88f) * 5f).toInt()
+                    val row = (((jy + 60f) / 120f) * 7f).toInt()
+                    val isFg = row in 0..6 && col in 0..4 && mask[row][col] == '#'
+                    val c = if (isFg) fgList.random() else bgList.random()
+                    dots.add(DotSpec(110f + jx, 110f + jy, 3.6f + Random.nextFloat() * 2.5f, c))
+                }
+                gy += 12f
+            }
+            gx += 12f
+        }
+        val opts = mutableSetOf(digit)
+        while (opts.size < 4) opts.add(digits.random())
+        return PlateData(digit, axis, opts.shuffled(), dots)
+    }
+
+    var round by remember { mutableIntStateOf(1) }
+    var plate by remember { mutableStateOf(makePlate(1)) }
+    var spawnedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     Column(modifier = Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text("${plate.axis} · Spot the hidden numeral", color = TSColors.TextSecondary, fontSize = 12.sp)
         Spacer(Modifier.height(14.dp))
-        Canvas(modifier = Modifier.size(210.dp)) {
-            val c = Offset(size.width / 2f, size.height / 2f)
-            val pr = size.minDimension * 0.46f
-            val rng = Random((idx + 1) * 9973)
-            for (ring in 1..9) {
-                val rf = ring / 9.4f
-                val count = maxOf(8, ring * 11)
-                for (k in 0 until count) {
-                    val a = (k.toDouble() / count) * 2.0 * PI + (rng.nextDouble() - 0.5) * 0.14
-                    val r = pr * (rf + (rng.nextFloat() - 0.5f) * 0.05f)
-                    val pt = Offset(c.x + (cos(a) * r).toFloat(), c.y + (sin(a) * r).toFloat())
-                    val nx = (pt.x - c.x) / pr
-                    val ny = (pt.y - c.y) / pr
-                    val dotR = (4.5f + rng.nextFloat() * 3.8f).dp.toPx()
-                    drawCircle(color = if (inside(plate.digit, nx, ny)) plate.fg else plate.bg, radius = dotR, center = pt)
-                }
+        Canvas(modifier = Modifier.size(220.dp)) {
+            val scale = size.minDimension / 220f
+            for (d in plate.dots) {
+                drawCircle(color = d.col, radius = d.r * scale, center = Offset(d.cx * scale, d.cy * scale))
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -1176,7 +1212,8 @@ private fun IshiharaPlateArena(onHit: (Int) -> Unit, onMiss: () -> Unit) {
                 Button(
                     onClick = {
                         if (opt == plate.digit) onHit((System.currentTimeMillis() - spawnedAt).toInt()) else onMiss()
-                        idx = (idx + 1) % plates.size
+                        round += 1
+                        plate = makePlate(round)
                         spawnedAt = System.currentTimeMillis()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.1f), contentColor = Color.White),
@@ -1191,31 +1228,44 @@ private fun IshiharaPlateArena(onHit: (Int) -> Unit, onMiss: () -> Unit) {
 
 @Composable
 private fun SubtleHueArena(onHit: (Int) -> Unit, onMiss: () -> Unit) {
-    var baseHue by remember { mutableFloatStateOf(175f) }
-    var delta by remember { mutableFloatStateOf(28f) }
+    data class HueAxis(val name: String, val baseHue: Float, val sat: Float, val value: Float)
+    val axes = remember {
+        listOf(
+            HueAxis("Red-Green Contrast", 18f, 0.64f, 0.72f),
+            HueAxis("Olive-Amber Contrast", 78f, 0.52f, 0.70f),
+            HueAxis("Teal-Cyan Contrast", 174f, 0.58f, 0.68f),
+            HueAxis("Blue-Violet Contrast", 235f, 0.62f, 0.78f)
+        )
+    }
+    var round by remember { mutableIntStateOf(1) }
     var oddIdx by remember { mutableIntStateOf(Random.nextInt(0, 16)) }
+    var dir by remember { mutableFloatStateOf(1f) }
     var spawnedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
+    val axis = axes[(round - 1) % axes.size]
+    val delta = maxOf(10f, 30f - round * 2f)
+    val oddHue = (axis.baseHue + delta * dir + 360f) % 360f
+    val oddVal = (axis.value + if (dir > 0) 0.06f else -0.06f).coerceIn(0.50f, 0.88f)
+
     Column(modifier = Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Tap the single subtly shifted hue tile", color = TSColors.TextSecondary, fontSize = 12.sp)
+        Text("${axis.name} · Tap the subtly shifted tile", color = TSColors.TextSecondary, fontSize = 12.sp)
         Spacer(Modifier.height(14.dp))
         for (r in 0..3) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
                 for (c in 0..3) {
                     val idx = r * 4 + c
                     val isOdd = idx == oddIdx
-                    val h = (if (isOdd) baseHue + delta else baseHue) % 360f
                     Box(
                         modifier = Modifier
                             .size(60.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color.hsv(h, 0.65f, 0.78f))
+                            .background(Color.hsv(if (isOdd) oddHue else axis.baseHue, axis.sat, if (isOdd) oddVal else axis.value))
                             .clickable {
                                 if (isOdd) {
                                     onHit((System.currentTimeMillis() - spawnedAt).toInt())
-                                    baseHue = Random.nextFloat() * 320f
-                                    delta = maxOf(9f, delta * 0.92f)
+                                    round += 1
                                     oddIdx = Random.nextInt(0, 16)
+                                    dir = if (Random.nextBoolean()) 1f else -1f
                                     spawnedAt = System.currentTimeMillis()
                                 } else onMiss()
                             }
@@ -1228,25 +1278,38 @@ private fun SubtleHueArena(onHit: (Int) -> Unit, onMiss: () -> Unit) {
 
 @Composable
 private fun GradientSortArena(onHit: (Int) -> Unit, onMiss: () -> Unit) {
-    var order by remember { mutableStateOf(listOf(0, 3, 1, 4, 2, 5)) }
+    data class Span(val name: String, val h1: Float, val s1: Float, val v1: Float, val h2: Float, val s2: Float, val v2: Float)
+    val spans = remember {
+        listOf(
+            Span("Protan Span (Coral → Olive)", 8f, 0.70f, 0.80f, 96f, 0.52f, 0.68f),
+            Span("Deutan Span (Amber → Emerald)", 38f, 0.76f, 0.82f, 152f, 0.58f, 0.70f),
+            Span("Tritan Span (Violet → Cyan)", 262f, 0.64f, 0.82f, 186f, 0.68f, 0.76f)
+        )
+    }
+    var round by remember { mutableIntStateOf(1) }
+    var order by remember { mutableStateOf(listOf(0, 3, 1, 5, 2, 4, 6)) }
     var selected by remember { mutableStateOf<Int?>(null) }
-    var baseHue by remember { mutableFloatStateOf(10f) }
     var spawnedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val span = spans[(round - 1) % spans.size]
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Tap two middle swatches to swap into a smooth gradient", color = TSColors.TextSecondary, fontSize = 12.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(span.name, color = TSColors.Amber, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Text("Tap any two unlocked swatches to build a smooth gradient", color = TSColors.TextSecondary, fontSize = 11.sp, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             order.forEachIndexed { slot, colorIdx ->
-                val locked = slot == 0 || slot == 5
-                val h = (baseHue + colorIdx * 20f) % 360f
+                val locked = slot == 0 || slot == 6
+                val t = colorIdx / 6f
+                val h = (span.h1 + (span.h2 - span.h1) * t + 360f) % 360f
+                val s = span.s1 + (span.s2 - span.s1) * t
+                val v = span.v1 + (span.v2 - span.v1) * t
                 val isSel = selected == slot
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(118.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.hsv(h, 0.72f, 0.80f))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.hsv(h, s, v))
                         .clickable {
                             if (locked) return@clickable
                             val prev = selected
@@ -1259,12 +1322,12 @@ private fun GradientSortArena(onHit: (Int) -> Unit, onMiss: () -> Unit) {
                                 val tmp = next[prev]; next[prev] = next[slot]; next[slot] = tmp
                                 order = next
                                 selected = null
-                                if (next == listOf(0, 1, 2, 3, 4, 5)) {
+                                if (next == listOf(0, 1, 2, 3, 4, 5, 6)) {
                                     onHit((System.currentTimeMillis() - spawnedAt).toInt())
-                                    baseHue = Random.nextFloat() * 220f
-                                    var mid = listOf(1, 2, 3, 4).shuffled()
-                                    while (mid == listOf(1, 2, 3, 4)) mid = mid.shuffled()
-                                    order = listOf(0) + mid + listOf(5)
+                                    round += 1
+                                    var mid = listOf(1, 2, 3, 4, 5).shuffled()
+                                    while (mid == listOf(1, 2, 3, 4, 5)) mid = mid.shuffled()
+                                    order = listOf(0) + mid + listOf(6)
                                     spawnedAt = System.currentTimeMillis()
                                 }
                             }
@@ -1281,39 +1344,81 @@ private fun GradientSortArena(onHit: (Int) -> Unit, onMiss: () -> Unit) {
 
 @Composable
 private fun CamoHuntArena(onHit: (Int) -> Unit, onMiss: () -> Unit) {
-    data class Camo(val sym: String, val name: String, val col: Color)
-    val combos = listOf("●", "▲", "◆", "★").flatMap { s ->
-        listOf("Coral" to Color(0xFFE0706B), "Olive" to Color(0xFF8FAD5C), "Indigo" to Color(0xFF7580E0)).map { (n, c) -> Camo(s, n, c) }
-    }
-    var grid by remember { mutableStateOf(combos.shuffled().take(9)) }
-    var target by remember { mutableIntStateOf(Random.nextInt(0, 9)) }
-    var spawnedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val item = grid[target]
+    data class CamoToken(val shapeKind: String, val shapeLabel: String, val colorLabel: String, val fill: Color)
 
-    Column(modifier = Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Find: ${item.name} ${item.sym}", color = item.col, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        Spacer(Modifier.height(14.dp))
+    val all12 = remember {
+        val colors = listOf(
+            "Coral" to Color(0xFFE06D58),
+            "Olive" to Color(0xFF7C9A4E),
+            "Teal" to Color(0xFF3CAEA3),
+            "Indigo" to Color(0xFF6C72CB)
+        )
+        val shapes = listOf("circle" to "Circle", "diamond" to "Diamond", "triangle" to "Triangle")
+        colors.flatMap { (cLabel, fill) -> shapes.map { (sKind, sLabel) -> CamoToken(sKind, sLabel, cLabel, fill) } }
+    }
+
+    var tokens by remember { mutableStateOf(all12.shuffled()) }
+    var targetIdx by remember { mutableIntStateOf(Random.nextInt(0, 12)) }
+    var spawnedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val target = tokens[targetIdx]
+
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = TSColors.Indigo.copy(alpha = 0.24f),
+            border = BorderStroke(1.dp, TSColors.Indigo.copy(alpha = 0.55f))
+        ) {
+            Text(
+                "Find the ${target.colorLabel} ${target.shapeLabel}",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        // Exact 4x3 (12-token) vector mosaic matching Web & iOS
         for (r in 0..2) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 5.dp)) {
-                for (c in 0..2) {
-                    val idx = r * 3 + c
-                    val g = grid[idx]
-                    Box(
+                for (c in 0..3) {
+                    val idx = r * 4 + c
+                    val tok = tokens[idx]
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color.White.copy(alpha = 0.055f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
                         modifier = Modifier
-                            .size(76.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.06f))
+                            .size(66.dp)
                             .clickable {
-                                if (idx == target) {
+                                if (idx == targetIdx) {
                                     onHit((System.currentTimeMillis() - spawnedAt).toInt())
-                                    grid = combos.shuffled().take(9)
-                                    target = Random.nextInt(0, 9)
+                                    tokens = all12.shuffled()
+                                    targetIdx = Random.nextInt(0, 12)
                                     spawnedAt = System.currentTimeMillis()
                                 } else onMiss()
-                            },
-                        contentAlignment = Alignment.Center
+                            }
                     ) {
-                        Text(g.sym, color = g.col, fontSize = 30.sp)
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Canvas(modifier = Modifier.size(34.dp)) {
+                                val w = size.width
+                                val h = size.height
+                                when (tok.shapeKind) {
+                                    "diamond" -> {
+                                        val p = Path().apply {
+                                            moveTo(w / 2f, 0f); lineTo(w, h / 2f); lineTo(w / 2f, h); lineTo(0f, h / 2f); close()
+                                        }
+                                        drawPath(p, color = tok.fill)
+                                    }
+                                    "triangle" -> {
+                                        val p = Path().apply {
+                                            moveTo(w / 2f, 0f); lineTo(w, h); lineTo(0f, h); close()
+                                        }
+                                        drawPath(p, color = tok.fill)
+                                    }
+                                    else -> drawCircle(color = tok.fill, radius = w / 2f)
+                                }
+                            }
+                        }
                     }
                 }
             }

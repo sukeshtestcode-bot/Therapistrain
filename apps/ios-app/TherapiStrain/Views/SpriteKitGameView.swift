@@ -1791,105 +1791,81 @@ private struct SequenceMatrixArena: View {
 }
 
 // ============================================================================
-// ARENA 14: ISHIHARA CHROMATIC DOT PLATE (Crisp Vector Mosaic)
+// ARENA 14: ISHIHARA CHROMATIC DOT PLATE (Exact 5×7 Digit Masks & CVD Palettes — Matches Web)
 // ============================================================================
 
 private struct IshiharaDotPlateArena: View {
     let onHit: (Int) -> Void
     let onMiss: () -> Void
 
-    private struct PlateSpec {
-        let numeral: String
-        let options: [String]
-        let fg: [Color]
-        let bg: [Color]
-        let axisLabel: String
+    private struct DotSpec {
+        let cx: CGFloat
+        let cy: CGFloat
+        let r: CGFloat
+        let color: Color
     }
 
-    private let plates: [PlateSpec] = [
-        PlateSpec(
-            numeral: "7",
-            options: ["7", "1", "4", "9"],
-            fg: [Color(red: 0.92, green: 0.36, blue: 0.28), Color(red: 0.96, green: 0.48, blue: 0.32)],
-            bg: [Color(red: 0.34, green: 0.62, blue: 0.38), Color(red: 0.46, green: 0.70, blue: 0.42)],
-            axisLabel: "Red–Green Axis"
-        ),
-        PlateSpec(
-            numeral: "8",
-            options: ["8", "3", "6", "5"],
-            fg: [Color(red: 0.28, green: 0.72, blue: 0.50), Color(red: 0.22, green: 0.64, blue: 0.46)],
-            bg: [Color(red: 0.86, green: 0.48, blue: 0.34), Color(red: 0.78, green: 0.42, blue: 0.32)],
-            axisLabel: "Deutan Axis"
-        ),
-        PlateSpec(
-            numeral: "5",
-            options: ["5", "2", "6", "8"],
-            fg: [Color(red: 0.34, green: 0.52, blue: 0.96), Color(red: 0.48, green: 0.44, blue: 0.92)],
-            bg: [Color(red: 0.86, green: 0.78, blue: 0.28), Color(red: 0.78, green: 0.74, blue: 0.34)],
-            axisLabel: "Blue–Yellow Tritan"
-        ),
-        PlateSpec(
-            numeral: "3",
-            options: ["3", "8", "5", "9"],
-            fg: [Color(red: 0.94, green: 0.38, blue: 0.46), Color(red: 0.88, green: 0.32, blue: 0.38)],
-            bg: [Color(red: 0.40, green: 0.64, blue: 0.56), Color(red: 0.48, green: 0.68, blue: 0.48)],
-            axisLabel: "Protan Axis"
-        ),
+    private struct PlateData {
+        let digit: String
+        let axisLabel: String
+        let choices: [String]
+        let dots: [DotSpec]
+    }
+
+    private static let digitMasks: [String: [String]] = [
+        "2": [".###.", "#...#", "....#", "..##.", ".#...", "#....", "#####"],
+        "3": [".###.", "#...#", "....#", "..##.", "....#", "#...#", ".###."],
+        "5": ["#####", "#....", "####.", "....#", "....#", "#...#", ".###."],
+        "6": [".###.", "#....", "####.", "#...#", "#...#", "#...#", ".###."],
+        "7": ["#####", "....#", "...#.", "..#..", ".#...", ".#...", ".#..."],
+        "8": [".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."],
+        "9": [".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##.."],
     ]
 
-    @State private var plateIdx = 0
+    private static let palettes: [(label: String, bg: [Color], fg: [Color])] = [
+        ("Red-Green (Protan Axis)",
+         [Color(red: 0.435, green: 0.545, blue: 0.294), Color(red: 0.506, green: 0.608, blue: 0.341), Color(red: 0.373, green: 0.471, blue: 0.255), Color(red: 0.580, green: 0.671, blue: 0.392)],
+         [Color(red: 0.886, green: 0.420, blue: 0.322), Color(red: 0.843, green: 0.341, blue: 0.259), Color(red: 0.925, green: 0.510, blue: 0.392), Color(red: 0.812, green: 0.306, blue: 0.255)]),
+        ("Green-Red (Deutan Axis)",
+         [Color(red: 0.780, green: 0.541, blue: 0.251), Color(red: 0.831, green: 0.608, blue: 0.306), Color(red: 0.710, green: 0.471, blue: 0.212), Color(red: 0.875, green: 0.663, blue: 0.349)],
+         [Color(red: 0.278, green: 0.651, blue: 0.435), Color(red: 0.345, green: 0.722, blue: 0.494), Color(red: 0.227, green: 0.573, blue: 0.369), Color(red: 0.408, green: 0.769, blue: 0.553)]),
+        ("Blue-Yellow (Tritan Axis)",
+         [Color(red: 0.376, green: 0.396, blue: 0.784), Color(red: 0.451, green: 0.471, blue: 0.847), Color(red: 0.322, green: 0.341, blue: 0.714), Color(red: 0.514, green: 0.529, blue: 0.878)],
+         [Color(red: 0.416, green: 0.784, blue: 0.635), Color(red: 0.525, green: 0.847, blue: 0.561), Color(red: 0.329, green: 0.718, blue: 0.580), Color(red: 0.631, green: 0.871, blue: 0.498)]),
+    ]
+
+    @State private var round = 1
+    @State private var plate: PlateData = Self.makePlate(round: 1)
     @State private var spawnedAt = Date()
 
     var body: some View {
-        let plate = plates[plateIdx % plates.count]
         VStack(spacing: 18) {
             Text("\(plate.axisLabel) · Spot the hidden numeral")
                 .font(.caption.bold())
                 .foregroundStyle(.secondary)
 
-            // Crisp vector pseudoisochromatic circular plate
             Canvas { ctx, size in
-                let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                let plateR = min(size.width, size.height) * 0.46
-                var seed: UInt64 = UInt64((plateIdx + 1) * 9973)
-
-                func nextRand() -> Double {
-                    seed = (seed &* 6364136223846793005 &+ 1442695040888963407)
-                    return Double((seed >> 33) & 0xFFFF) / 65535.0
-                }
-
-                // Draw ~210 cleanly spaced anti-aliased dots
-                for ring in 0..<9 {
-                    let rFrac = Double(ring + 1) / 9.4
-                    let count = max(8, Int(Double(ring + 1) * 11))
-                    for k in 0..<count {
-                        let a = (Double(k) / Double(count)) * 2 * .pi + (nextRand() - 0.5) * 0.14
-                        let r = plateR * CGFloat(rFrac + (nextRand() - 0.5) * 0.05)
-                        let pt = CGPoint(x: center.x + CGFloat(cos(a)) * r, y: center.y + CGFloat(sin(a)) * r)
-                        let nx = (pt.x - center.x) / plateR
-                        let ny = (pt.y - center.y) / plateR
-                        let insideDigit = Self.isInsideDigit(plate.numeral, nx: nx, ny: ny)
-                        let dotR = CGFloat(5.0 + nextRand() * 4.2)
-                        let palette = insideDigit ? plate.fg : plate.bg
-                        let col = palette[Int(nextRand() * Double(palette.count)) % palette.count]
-                        let rect = CGRect(x: pt.x - dotR, y: pt.y - dotR, width: dotR * 2, height: dotR * 2)
-                        ctx.fill(Path(ellipseIn: rect), with: .color(col))
-                    }
+                let scale = min(size.width, size.height) / 220.0
+                for d in plate.dots {
+                    let r = d.r * scale
+                    let rect = CGRect(x: d.cx * scale - r, y: d.cy * scale - r, width: r * 2, height: r * 2)
+                    ctx.fill(Path(ellipseIn: rect), with: .color(d.color))
                 }
             }
-            .frame(width: 220, height: 220)
+            .frame(width: 224, height: 224)
             .background(Circle().fill(Color.white.opacity(0.04)))
             .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1.5))
 
             HStack(spacing: 12) {
-                ForEach(plate.options, id: \.self) { opt in
+                ForEach(plate.choices, id: \.self) { opt in
                     Button {
-                        if opt == plate.numeral {
+                        if opt == plate.digit {
                             onHit(Int(Date().timeIntervalSince(spawnedAt) * 1000))
                         } else {
                             onMiss()
                         }
-                        plateIdx = (plateIdx + 1) % plates.count
+                        round += 1
+                        plate = Self.makePlate(round: round)
                         spawnedAt = Date()
                     } label: {
                         Text(opt)
@@ -1906,66 +1882,88 @@ private struct IshiharaDotPlateArena: View {
         }
     }
 
-    private static func isInsideDigit(_ d: String, nx: CGFloat, ny: CGFloat) -> Bool {
-        switch d {
-        case "7":
-            let topBar = ny > -0.52 && ny < -0.28 && nx > -0.38 && nx < 0.40
-            let diag = ny >= -0.35 && ny < 0.56 && abs(nx - (0.28 - (ny + 0.35) * 0.62)) < 0.14
-            return topBar || diag
-        case "8":
-            let topRing = abs(hypot(nx, ny + 0.25) - 0.24) < 0.11
-            let botRing = abs(hypot(nx, ny - 0.24) - 0.27) < 0.11
-            return topRing || botRing
-        case "5":
-            let top = ny > -0.52 && ny < -0.30 && nx > -0.34 && nx < 0.36
-            let leftStem = nx > -0.36 && nx < -0.14 && ny > -0.42 && ny < 0.04
-            let mid = ny > -0.10 && ny < 0.10 && nx > -0.34 && nx < 0.28
-            let rightCurve = abs(hypot(nx - 0.02, ny - 0.24) - 0.28) < 0.11 && (nx > -0.15 || ny > 0.24)
-            return top || leftStem || mid || rightCurve
-        default: // "3"
-            let topArc = abs(hypot(nx - 0.02, ny + 0.24) - 0.26) < 0.11 && nx > -0.22
-            let botArc = abs(hypot(nx - 0.02, ny - 0.24) - 0.28) < 0.11 && nx > -0.22
-            return topArc || botArc
+    private static func makePlate(round: Int) -> PlateData {
+        let digits = Array(digitMasks.keys).sorted()
+        let digit = digits.randomElement() ?? "7"
+        let mask = digitMasks[digit]!
+        let pal = palettes[(round - 1) % palettes.count]
+
+        var dots: [DotSpec] = []
+        let center: CGFloat = 110
+        let maxR: CGFloat = 96
+        var gx: CGFloat = -90
+        while gx <= 90 {
+            var gy: CGFloat = -90
+            while gy <= 90 {
+                let jx = gx + CGFloat.random(in: -3.75...3.75)
+                let jy = gy + CGFloat.random(in: -3.75...3.75)
+                if hypot(jx, jy) <= maxR - 6 {
+                    let col = Int(floor(((jx + 44) / 88) * 5))
+                    let row = Int(floor(((jy + 60) / 120) * 7))
+                    let isFg = row >= 0 && row < 7 && col >= 0 && col < 5 && Array(mask[row])[col] == "#"
+                    let color = isFg ? pal.fg.randomElement()! : pal.bg.randomElement()!
+                    dots.append(DotSpec(cx: center + jx, cy: center + jy, r: CGFloat.random(in: 3.6...6.1), color: color))
+                }
+                gy += 12
+            }
+            gx += 12
         }
+
+        var choices: Set<String> = [digit]
+        while choices.count < 4 {
+            choices.insert(digits.randomElement() ?? "8")
+        }
+        return PlateData(digit: digit, axisLabel: pal.label, choices: Array(choices).shuffled(), dots: dots)
     }
 }
 
 // ============================================================================
-// ARENA 15: SUBTLE HUE FINDER (4x4 Chromatic Discrimination Grid)
+// ARENA 15: SUBTLE HUE FINDER (4 Named CVD Contrast Axes — Matches Web)
 // ============================================================================
 
 private struct SubtleHueFinderArena: View {
     let onHit: (Int) -> Void
     let onMiss: () -> Void
 
-    @State private var baseHue: Double = 0.48
-    @State private var deltaHue: Double = 0.075
+    private static let axes: [(name: String, baseHue: Double, sat: Double, bri: Double)] = [
+        ("Red-Green Contrast", 18.0 / 360.0, 0.64, 0.72),
+        ("Olive-Amber Contrast", 78.0 / 360.0, 0.52, 0.70),
+        ("Teal-Cyan Contrast", 174.0 / 360.0, 0.58, 0.68),
+        ("Blue-Violet Contrast", 235.0 / 360.0, 0.62, 0.78),
+    ]
+
+    @State private var round = 1
     @State private var oddIndex: Int = Int.random(in: 0..<16)
+    @State private var direction: Double = 1.0
     @State private var spawnedAt = Date()
 
     var body: some View {
+        let axis = Self.axes[(round - 1) % Self.axes.count]
+        let deltaDeg = max(10.0, 30.0 - Double(round) * 2.0)
+        let oddHue = (axis.baseHue + (deltaDeg / 360.0) * direction + 1.0).truncatingRemainder(dividingBy: 1.0)
+        let oddBri = min(0.88, max(0.50, axis.bri + (direction > 0 ? 0.06 : -0.06)))
+
         VStack(spacing: 16) {
-            Text("Tap the single subtly shifted hue tile")
+            Text("\(axis.name) · Tap the subtly shifted tile")
                 .font(.caption.bold())
                 .foregroundStyle(.secondary)
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
                 ForEach(0..<16, id: \.self) { idx in
                     let isOdd = idx == oddIndex
-                    let h = isOdd ? (baseHue + deltaHue).truncatingRemainder(dividingBy: 1.0) : baseHue
                     Button {
                         if isOdd {
                             onHit(Int(Date().timeIntervalSince(spawnedAt) * 1000))
-                            baseHue = Double.random(in: 0.05...0.92)
-                            deltaHue = max(0.024, deltaHue * 0.92)
+                            round += 1
                             oddIndex = Int.random(in: 0..<16)
+                            direction = Bool.random() ? 1.0 : -1.0
                             spawnedAt = Date()
                         } else {
                             onMiss()
                         }
                     } label: {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(hue: h, saturation: 0.65, brightness: 0.78))
+                            .fill(Color(hue: isOdd ? oddHue : axis.baseHue, saturation: axis.sat, brightness: isOdd ? oddBri : axis.bri))
                             .aspectRatio(1, contentMode: .fit)
                             .overlay(
                                 RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -1981,30 +1979,46 @@ private struct SubtleHueFinderArena: View {
 }
 
 // ============================================================================
-// ARENA 16: CHROMATIC GRADIENT SORT (Farnsworth-Inspired)
+// ARENA 16: CHROMATIC GRADIENT SORT (7 Swatches, 3 CVD Spans — Matches Web)
 // ============================================================================
 
 private struct ChromaticGradientSortArena: View {
     let onHit: (Int) -> Void
     let onMiss: () -> Void
 
-    @State private var order: [Int] = [0, 2, 4, 1, 3, 5]
+    private static let spans: [(name: String, h1: Double, s1: Double, b1: Double, h2: Double, s2: Double, b2: Double)] = [
+        ("Protan Span (Coral → Olive)", 8, 0.70, 0.80, 96, 0.52, 0.68),
+        ("Deutan Span (Amber → Emerald)", 38, 0.76, 0.82, 152, 0.58, 0.70),
+        ("Tritan Span (Violet → Cyan)", 262, 0.64, 0.82, 186, 0.68, 0.76),
+    ]
+
+    @State private var round = 1
+    @State private var order: [Int] = [0, 3, 1, 5, 2, 4, 6]
     @State private var selectedSlot: Int? = nil
-    @State private var baseHue: Double = 0.02
     @State private var spawnedAt = Date()
 
     var body: some View {
-        VStack(spacing: 22) {
-            Text("Tap two middle swatches to swap into a smooth gradient")
-                .font(.caption.bold())
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal)
+        let span = Self.spans[(round - 1) % Self.spans.count]
 
-            HStack(spacing: 8) {
-                ForEach(0..<6, id: \.self) { slot in
-                    let locked = slot == 0 || slot == 5
-                    let hue = (baseHue + Double(order[slot]) * 0.055).truncatingRemainder(dividingBy: 1.0)
+        VStack(spacing: 20) {
+            VStack(spacing: 4) {
+                Text(span.name)
+                    .font(.caption.bold())
+                    .foregroundStyle(TSTheme.amber)
+                Text("Tap any two unlocked swatches to build a smooth gradient")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal)
+
+            HStack(spacing: 6) {
+                ForEach(0..<7, id: \.self) { slot in
+                    let locked = slot == 0 || slot == 6
+                    let t = Double(order[slot]) / 6.0
+                    let h = (span.h1 + (span.h2 - span.h1) * t) / 360.0
+                    let s = span.s1 + (span.s2 - span.s1) * t
+                    let b = span.b1 + (span.b2 - span.b1) * t
                     let isSelected = selectedSlot == slot
 
                     Button {
@@ -2013,7 +2027,7 @@ private struct ChromaticGradientSortArena: View {
                             if first != slot {
                                 order.swapAt(first, slot)
                                 selectedSlot = nil
-                                if order == [0, 1, 2, 3, 4, 5] {
+                                if order == [0, 1, 2, 3, 4, 5, 6] {
                                     onHit(Int(Date().timeIntervalSince(spawnedAt) * 1000))
                                     nextRound()
                                 } else {
@@ -2026,21 +2040,138 @@ private struct ChromaticGradientSortArena: View {
                             selectedSlot = slot
                         }
                     } label: {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(hue: hue, saturation: 0.72, brightness: 0.80))
-                            .frame(height: 120)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color(hue: h, saturation: s, brightness: b))
+                            .frame(height: 118)
                             .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .stroke(isSelected ? .white : .white.opacity(0.18), lineWidth: isSelected ? 3 : 1)
                             )
                             .overlay(
                                 locked
-                                    ? Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.white.opacity(0.8))
+                                    ? Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.white.opacity(0.85)).padding(.bottom, 8)
                                     : nil,
                                 alignment: .bottom
                             )
-                            .padding(.bottom, locked ? 0 : 0)
                             .scaleEffect(isSelected ? 1.06 : 1.0)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 14)
+        }
+        .onAppear { shuffleMiddle() }
+    }
+
+    private func shuffleMiddle() {
+        var mid = [1, 2, 3, 4, 5].shuffled()
+        while mid == [1, 2, 3, 4, 5] { mid.shuffle() }
+        order = [0] + mid + [6]
+        selectedSlot = nil
+        spawnedAt = Date()
+    }
+
+    private func nextRound() {
+        round += 1
+        shuffleMiddle()
+    }
+}
+
+// ============================================================================
+// ARENA 17: CHROMATIC CAMOUFLAGE HUNT (Exact 4×3 12-Token Vector Mosaic — Matches Web)
+// ============================================================================
+
+private struct CamoPolygonShape: Shape {
+    let kind: String // "circle", "diamond", "triangle"
+
+    func path(in rect: CGRect) -> Path {
+        switch kind {
+        case "diamond":
+            var p = Path()
+            p.move(to: CGPoint(x: rect.midX, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+            p.addLine(to: CGPoint(x: rect.minX, y: rect.midY))
+            p.closeSubpath()
+            return p
+        case "triangle":
+            var p = Path()
+            p.move(to: CGPoint(x: rect.midX, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+            p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            p.closeSubpath()
+            return p
+        default:
+            return Path(ellipseIn: rect)
+        }
+    }
+}
+
+private struct CamouflageHuntArena: View {
+    let onHit: (Int) -> Void
+    let onMiss: () -> Void
+
+    private struct CamoToken: Identifiable {
+        let id = UUID()
+        let shapeKind: String
+        let shapeLabel: String
+        let colorLabel: String
+        let fill: Color
+    }
+
+    private static let camoColors: [(label: String, fill: Color)] = [
+        ("Coral", Color(red: 0.878, green: 0.427, blue: 0.345)),  // #e06d58
+        ("Olive", Color(red: 0.486, green: 0.604, blue: 0.306)),  // #7c9a4e
+        ("Teal", Color(red: 0.235, green: 0.682, blue: 0.639)),   // #3caea3
+        ("Indigo", Color(red: 0.424, green: 0.447, blue: 0.796)), // #6c72cb
+    ]
+
+    private static let camoShapes: [(kind: String, label: String)] = [
+        ("circle", "Circle"),
+        ("diamond", "Diamond"),
+        ("triangle", "Triangle"),
+    ]
+
+    @State private var tokens: [CamoToken] = []
+    @State private var targetIdx: Int = 0
+    @State private var spawnedAt = Date()
+
+    var body: some View {
+        VStack(spacing: 18) {
+            if targetIdx < tokens.count {
+                let target = tokens[targetIdx]
+                Text("Find the \(target.colorLabel) \(target.shapeLabel)")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 9)
+                    .background(TSTheme.indigo.opacity(0.24))
+                    .overlay(Capsule().stroke(TSTheme.indigo.opacity(0.55), lineWidth: 1))
+                    .clipShape(Capsule())
+            }
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+                ForEach(Array(tokens.enumerated()), id: \.element.id) { idx, tok in
+                    Button {
+                        if idx == targetIdx {
+                            onHit(Int(Date().timeIntervalSince(spawnedAt) * 1000))
+                            nextRound()
+                        } else {
+                            onMiss()
+                        }
+                    } label: {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color.white.opacity(0.055))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .stroke(Color.white.opacity(0.1), lineWidth: 1)
+                            )
+                            .aspectRatio(1, contentMode: .fit)
+                            .overlay(
+                                CamoPolygonShape(kind: tok.shapeKind)
+                                    .fill(tok.fill)
+                                    .frame(width: 34, height: 34)
+                            )
                     }
                     .buttonStyle(.plain)
                 }
@@ -2051,97 +2182,15 @@ private struct ChromaticGradientSortArena: View {
     }
 
     private func nextRound() {
-        baseHue = Double.random(in: 0.0...0.65)
-        var mid = [1, 2, 3, 4].shuffled()
-        while mid == [1, 2, 3, 4] { mid.shuffle() }
-        order = [0] + mid + [5]
-        selectedSlot = nil
-        spawnedAt = Date()
-    }
-}
-
-// ============================================================================
-// ARENA 17: CHROMATIC CAMOUFLAGE HUNT
-// ============================================================================
-
-private struct CamouflageHuntArena: View {
-    let onHit: (Int) -> Void
-    let onMiss: () -> Void
-
-    private struct CamoItem: Identifiable {
-        let id = UUID()
-        let shape: String
-        let colorName: String
-        let color: Color
-    }
-
-    private let shapes = ["circle.fill", "triangle.fill", "diamond.fill", "star.fill"]
-    private let colors: [(String, Color)] = [
-        ("Coral", Color(red: 0.88, green: 0.44, blue: 0.42)),
-        ("Olive", Color(red: 0.56, green: 0.68, blue: 0.36)),
-        ("Indigo", Color(red: 0.46, green: 0.50, blue: 0.88)),
-    ]
-
-    @State private var grid: [CamoItem] = []
-    @State private var targetIdx: Int = 0
-    @State private var spawnedAt = Date()
-
-    var body: some View {
-        VStack(spacing: 16) {
-            if targetIdx < grid.count {
-                let target = grid[targetIdx]
-                HStack(spacing: 8) {
-                    Text("Find:")
-                        .foregroundStyle(.secondary)
-                    Image(systemName: target.shape)
-                        .foregroundStyle(target.color)
-                    Text(target.colorName)
-                        .foregroundStyle(.white)
-                }
-                .font(.subheadline.bold())
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(Color.white.opacity(0.08))
-                .clipShape(Capsule())
-            }
-
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
-                ForEach(Array(grid.enumerated()), id: \.element.id) { idx, item in
-                    Button {
-                        if idx == targetIdx {
-                            onHit(Int(Date().timeIntervalSince(spawnedAt) * 1000))
-                            nextRound()
-                        } else {
-                            onMiss()
-                        }
-                    } label: {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Color.white.opacity(0.05))
-                            .overlay(
-                                Image(systemName: item.shape)
-                                    .font(.title)
-                                    .foregroundStyle(item.color)
-                            )
-                            .frame(height: 78)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 20)
-        }
-        .onAppear { nextRound() }
-    }
-
-    private func nextRound() {
-        var allCombos: [CamoItem] = []
-        for s in shapes {
-            for c in colors {
-                allCombos.append(CamoItem(shape: s, colorName: c.0, color: c.1))
+        var all: [CamoToken] = []
+        for c in Self.camoColors {
+            for s in Self.camoShapes {
+                all.append(CamoToken(shapeKind: s.kind, shapeLabel: s.label, colorLabel: c.label, fill: c.fill))
             }
         }
-        allCombos.shuffle()
-        grid = Array(allCombos.prefix(9))
-        targetIdx = Int.random(in: 0..<grid.count)
+        all.shuffle()
+        tokens = all
+        targetIdx = Int.random(in: 0..<all.count)
         spawnedAt = Date()
     }
 }
